@@ -74,6 +74,15 @@ jobs:
           if ($p.ExitCode -ne 0) { Add-Content RAPPORT-TESTS.md "- [ÉCHEC] voir le journal de compilation"; Write-Output "::error title=pluginval::$tail"; exit 1 }
           Add-Content RAPPORT-TESTS.md "- [OK] chargement, état sauvegardé/rechargé, plusieurs fréquences et tailles de bloc, ouverture de l'interface"
 
+      - name: Contrôle du VST3 (instrument, fichiers)
+        shell: pwsh
+        run: |
+          $b = "build/Kamehameha_artefacts/Release/VST3/Kamehameha.vst3"
+          Get-ChildItem $b -Recurse | Select-Object FullName, Length | Format-Table -AutoSize
+          $mi = Get-ChildItem $b -Recurse -Filter moduleinfo.json | Select-Object -First 1
+          if ($mi) { $j = Get-Content $mi.FullName -Raw; Write-Output $j; if ($j -notmatch 'Instrument') { Write-Output "::error title=VST3::catégorie Instrument absente"; exit 1 } }
+          else { Write-Output "::warning title=VST3::moduleinfo.json absent (catégorie lue au chargement)" }
+
       - name: Installeur (Inno Setup)
         shell: pwsh
         run: |
@@ -83,6 +92,16 @@ jobs:
           }
           cd installer/windows
           iscc /DAppVersion=${{ steps.v.outputs.version }} "/DBuildDir=..\..\build\Kamehameha_artefacts\Release" Kamehameha.iss
+
+      - name: Test de l'installeur (installation réelle sur la machine)
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem installer/windows/output -Filter *.exe | Select-Object -First 1
+          $p = Start-Process $exe.FullName -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/LOG=install.log' -Wait -PassThru
+          $vst = "C:\Program Files\Common Files\VST3\Kamehameha.vst3\Contents\x86_64-win\Kamehameha.vst3"
+          if ($p.ExitCode -ne 0 -or -not (Test-Path $vst)) { Get-Content install.log -Tail 40; Write-Output "::error title=Installeur::le VST3 n'est pas dans Common Files\VST3"; exit 1 }
+          Write-Output "::notice title=Installeur::OK - VST3 installé dans C:\Program Files\Common Files\VST3\Kamehameha.vst3"
+          Add-Content RAPPORT-TESTS.md "`n## Installeur`n- [OK] installation réelle : le VST3 est posé automatiquement dans C:\Program Files\Common Files\VST3\Kamehameha.vst3"
 
       - name: Dossier de livraison (zip)
         shell: pwsh
@@ -110,13 +129,12 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ steps.v.outputs.version }}
-          name: Kaméhaméha ${{ steps.v.outputs.version }} (version de test)
+          name: Kaméhaméha ${{ steps.v.outputs.version }} — installeur Windows
+          make_latest: true
           prerelease: true
           target_commitish: ${{ github.sha }}
           body_path: RAPPORT-TESTS.md
-          files: |
-            installer/windows/output/*.exe
-            Kamehameha-Windows-*.zip
+          files: installer/windows/output/*.exe
 
       - name: Échec si un test a échoué
         if: steps.tests.outcome == 'failure' || steps.pv.outcome == 'failure'
