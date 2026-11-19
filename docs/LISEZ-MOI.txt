@@ -4,7 +4,10 @@ Dépose n'importe quel son : Kaméhaméha l'analyse (hauteur, timbre, enveloppe,
 et génère un preset de synthé inédit, enregistré automatiquement dans ta bibliothèque.
 
 INSTALLATION
-Windows : lance Kamehameha-Setup.exe. Le plugin va dans C:\Program Files\Common Files\VST3.
+Windows : lance Kamehameha-Setup-<version>.exe. Pas besoin de droits administrateur :
+  - « Installer pour moi seulement » : le plugin va dans %LOCALAPPDATA%\Programs\Common\VST3
+    (à ajouter une fois dans FL Studio : Options > Manage plugins > Plugin search paths) ;
+  - « Installer pour tous les utilisateurs » (admin) : C:\Program Files\Common Files\VST3.
   Dans FL Studio : Options > Manage plugins > Find installed plugins, puis ajoute Kamehameha
   comme instrument (générateur). Windows peut afficher un avertissement bleu (SmartScreen)
   car le plugin n'est pas encore signé : « Informations complémentaires » > « Exécuter quand même ».
