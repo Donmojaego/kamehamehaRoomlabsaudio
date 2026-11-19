@@ -1,0 +1,32 @@
+KAMÉHAMÉHA — by Room Labs Audio © 2026
+
+Dépose n'importe quel son : Kaméhaméha l'analyse (hauteur, timbre, enveloppe, attaque)
+et génère un preset de synthé inédit, enregistré automatiquement dans ta bibliothèque.
+
+INSTALLATION
+Windows : lance Kamehameha-Setup.exe. Le plugin va dans C:\Program Files\Common Files\VST3.
+  Dans FL Studio : Options > Manage plugins > Find installed plugins, puis ajoute Kamehameha
+  comme instrument (générateur). Windows peut afficher un avertissement bleu (SmartScreen)
+  car le plugin n'est pas encore signé : « Informations complémentaires » > « Exécuter quand même ».
+Mac : ouvre le DMG, clic droit sur « Installer Kamehameha.pkg » > Ouvrir.
+  Logic Pro : Instruments AU > Room Labs Audio > Kamehameha.
+  Ableton Live / FL Studio Mac : VST3 > Kamehameha.
+
+UTILISATION
+1. Clique sur « Choisir un fichier » (WAV, AIFF, FLAC, MP3…) ou essaie une démo.
+2. Pendant la charge, Kaméhaméha analyse jusqu'à 4 secondes du son (réglable dans Paramètres).
+3. Le preset généré est joué au clavier MIDI, au clavier de l'interface ou au clavier de
+   l'ordinateur (Q S D F G H J K, Z / X pour changer d'octave).
+4. Reverb, Delay, Distorsion et Stutter sont automatisables dans ton DAW.
+
+Le bouton rond en bas à droite change l'apparence : Bleu, Rouge, Manga.
+Paramètres : fenêtre d'analyse, module (M1 granulaire + additif, M2 FM / modal),
+répartition du tirage aléatoire, nettoyage de la bibliothèque.
+
+TES PRESETS
+Documents\Room Labs\Kamehameha\presets\kamehameha\  (bouton « Ouvrir le dossier » dans Bibliothèque)
+  index.json        la liste de tous tes presets
+  kmh_0001.json …   un fichier par preset
+  samples\          les sons sources des presets sample-based
+  _archive\         les presets archivés (rien n'est jamais supprimé automatiquement)
+Un preset verrouillé (cadenas) n'est jamais proposé à la purge.

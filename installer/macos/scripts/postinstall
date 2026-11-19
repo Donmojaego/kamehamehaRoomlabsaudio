@@ -1,0 +1,9 @@
+#!/bin/bash
+# Après installation : retire la quarantaine éventuelle et rafraîchit le cache Audio Unit
+for p in "/Library/Audio/Plug-Ins/VST3/Kamehameha.vst3" \
+         "/Library/Audio/Plug-Ins/Components/Kamehameha.component" \
+         "/Applications/Kamehameha.app"; do
+  [ -e "$p" ] && xattr -dr com.apple.quarantine "$p" 2>/dev/null
+done
+killall -9 AudioComponentRegistrar 2>/dev/null || true
+exit 0
