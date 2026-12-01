@@ -19,7 +19,8 @@ UTILISATION
 2. Pendant la charge, Kaméhaméha analyse jusqu'à 4 secondes du son (réglable dans Paramètres).
 3. Le preset généré est joué au clavier MIDI, au clavier de l'interface ou au clavier de
    l'ordinateur (Q S D F G H J K, Z / X pour changer d'octave).
-4. Reverb, Delay, Distorsion et Stutter sont automatisables dans ton DAW.
+4. Reverb, Delay, Distorsion, Stutter et MASTER (volume général, à côté du bouton Analyse :
+   glisser, molette, double-clic = 0 dB, jusqu'à +6 dB) sont automatisables dans ton DAW.
 
 Le bouton rond en bas à droite change l'apparence : Bleu, Rouge, Manga.
 Paramètres : fenêtre d'analyse, module (M1 granulaire + additif, M2 FM / modal),
@@ -31,4 +32,11 @@ Documents\Room Labs\Kamehameha\presets\kamehameha\  (bouton « Ouvrir le dossier
   kmh_0001.json …   un fichier par preset
   samples\          les sons sources des presets sample-based
   _archive\         les presets archivés (rien n'est jamais supprimé automatiquement)
-Un preset verrouillé (cadenas) n'est jamais proposé à la purge.
+Noms des presets : <nom du fichier déposé>_<style>_<mot>, par exemple Sonnette_Bell_Kaio.
+Jusqu'à 2 500 presets. Tous les 500 presets, Kaméhaméha propose un nettoyage :
+  automatique (archive tous les presets sans cadenas) ou manuel (tu mets un cadenas sur ceux
+  à garder, puis tu archives les autres). Réglage dans Paramètres : Demander / Automatique.
+Un preset verrouillé (cadenas) n'est jamais archivé. Les archives restent récupérables.
+
+LICENCE
+Paramètres > Licence : activation en ligne ou hors ligne (fichier), jusqu'à 3 ordinateurs.

@@ -56,36 +56,38 @@ img{-webkit-user-drag:none;user-select:none}
 .drawer{position:absolute;top:84px;width:300px;height:500px;z-index:20;background:linear-gradient(180deg,var(--dr1),var(--dr2));border:1px solid var(--line);border-radius:14px;
   box-shadow:0 10px 40px rgba(0,0,0,.7),0 0 20px var(--glowc2);transition:transform .35s cubic-bezier(.2,.8,.2,1),opacity .3s;display:flex;flex-direction:column}
 #ana{left:22px;transform:translateX(-340px);opacity:0}
-#lib{right:22px;transform:translateX(340px);opacity:0}
+#lib{right:22px;width:380px;transform:translateX(420px);opacity:0}
 #ana.open,#lib.open{transform:none;opacity:1}
-.drawer h2{margin:0;padding:12px 14px 8px;font-size:12px;letter-spacing:.18em;text-transform:uppercase;color:var(--ki);font-weight:800;display:flex;justify-content:space-between;align-items:center}
+.drawer h2{margin:0;padding:14px 16px 10px;font-size:15px;letter-spacing:.18em;text-transform:uppercase;color:var(--ki);font-weight:800;display:flex;justify-content:space-between;align-items:center}
 .x{border:0;background:none;color:var(--mut);font-size:18px;line-height:1;padding:0 2px}
-.rows{padding:0 14px;font-size:12.5px}
+.rows{padding:0 14px;font-size:14px}
 .row{display:flex;justify-content:space-between;padding:4px 0;border-bottom:1px solid rgba(120,120,160,.18)}
 .row span:first-child{color:var(--mut)}
-#decision{margin:10px 14px 0;padding:8px 10px;border-radius:10px;background:var(--chip);border:1px solid var(--line);font-size:12px;line-height:1.45}
+#decision{margin:10px 14px 0;padding:8px 10px;border-radius:10px;background:var(--chip);border:1px solid var(--line);font-size:13.5px;line-height:1.5}
 #spec{display:block;margin:10px 14px 0;width:270px;height:60px;background:rgba(0,0,0,.4);border-radius:8px;border:1px solid var(--line)}
-#gen{padding:8px 14px 12px;font-size:11.5px;color:var(--mut);line-height:1.5}
+#gen{padding:8px 14px 12px;font-size:13px;color:var(--mut);line-height:1.5}
 .empty{padding:6px 14px;color:var(--mut);font-size:13px;line-height:1.5}
-#libtop{display:flex;align-items:center;justify-content:space-between;padding:0 14px 8px;font-size:12px;color:var(--mut)}
-#purge{margin:0 10px 8px;padding:8px 10px;border-radius:10px;background:rgba(255,170,40,.12);border:1px solid #7a5a1a;font-size:11.5px;display:none}
+#libtop{display:flex;align-items:center;justify-content:space-between;padding:0 16px 10px;font-size:14px;color:var(--mut)}
+#libtop b{color:var(--ink);font-size:15px}
+#purge{margin:0 10px 10px;padding:10px 12px;border-radius:10px;background:rgba(255,170,40,.14);border:1px solid #9a7020;font-size:14px;line-height:1.45;display:none}
 #purge button{margin-top:6px}
 #list{flex:1;overflow-y:auto;padding:0 8px 8px}
 .it{display:flex;align-items:center;gap:6px;padding:7px 8px;border-radius:9px;margin-bottom:4px;background:var(--chip);border:1px solid transparent;cursor:pointer}
 .it:hover{border-color:var(--bd)}
 .it.on{border-color:var(--ki);box-shadow:0 0 10px var(--glowc2)}
 .it .t{flex:1;min-width:0}
-.it .n{font-size:12.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.it .d{font-size:10.5px;color:var(--mut)}
-.bd{font-size:9.5px;font-weight:800;letter-spacing:.06em;padding:2px 5px;border-radius:5px;background:#173a8a;color:#cfe6ff}
+.it{padding:10px 10px!important;gap:8px!important}
+.it .n{font-size:15.5px;font-weight:700;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.it .d{font-size:13px;color:var(--mut);margin-top:2px}
+.bd{font-size:11.5px;font-weight:800;letter-spacing:.06em;padding:2px 5px;border-radius:5px;background:#173a8a;color:#cfe6ff}
 .bd.s{background:#4a2a8a}.bd.o{background:#7a3a1a}
 .ic{border:0;background:none;padding:1px;line-height:0;opacity:.85}
-.ic:hover{opacity:1}.ic img{width:20px;height:20px}
-#libfoot{display:flex;justify-content:space-between;padding:8px 12px;border-top:1px solid var(--line);font-size:11.5px}
-#libfoot button{border:0;background:none;color:var(--ki);font-weight:700;font-size:11.5px;padding:0}
+.ic:hover{opacity:1}.ic img{width:24px;height:24px}
+#libfoot{display:flex;justify-content:space-between;padding:10px 14px;border-top:1px solid var(--line);font-size:14px}
+#libfoot button{border:0;background:none;color:var(--ki);font-weight:700;font-size:14px;padding:0}
 #setBack{position:absolute;inset:0;background:rgba(0,0,0,.55);z-index:40;display:none;align-items:center;justify-content:center}
 #setBack.open{display:flex}
-#settings{width:500px;background:linear-gradient(180deg,var(--dr1),var(--dr2));border:1px solid var(--line);border-radius:16px;padding:18px 20px;box-shadow:0 0 30px var(--glowc2)}
+#settings{width:540px;max-height:760px;overflow-y:auto;background:linear-gradient(180deg,var(--dr1),var(--dr2));border:1px solid var(--line);border-radius:16px;padding:18px 20px;box-shadow:0 0 30px var(--glowc2)}
 #settings h3{margin:0 0 12px;color:var(--ki);letter-spacing:.16em;font-size:13px;text-transform:uppercase}
 .sr{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid rgba(120,120,160,.2);font-size:13px}
 .sr small{display:block;color:var(--mut);font-size:11px;margin-top:2px}
@@ -123,6 +125,26 @@ img{-webkit-user-drag:none;user-select:none}
 #skinBtn{width:34px;height:34px;border-radius:50%;border:2px solid var(--ki);padding:0;flex:none;box-shadow:0 0 10px var(--glowc)}
 #skinBtn:hover{transform:scale(1.08)}
 #toast{position:absolute;left:50%;transform:translateX(-50%);background:rgba(4,4,8,.94);border:1px solid var(--bd);padding:7px 14px;border-radius:999px;font-size:12.5px;opacity:0;transition:opacity .3s;pointer-events:none;z-index:50;white-space:nowrap}
+/* MASTER (volume général) */
+.mk{display:flex;align-items:center;gap:7px;padding:2px 10px 2px 4px;border:1px solid var(--bd);background:rgba(6,8,16,.78);border-radius:20px;touch-action:none;outline:none;cursor:ns-resize}
+.mk:focus-visible{box-shadow:0 0 0 2px var(--ki)}
+.mk .dl{position:relative;width:30px;height:30px}
+.mk .dl svg{position:absolute;inset:-4px;width:38px;height:38px}
+.mk .dl img{position:absolute;left:4px;top:4px;width:22px;height:22px;border-radius:50%}
+.mk .t{display:flex;flex-direction:column;line-height:1.05}
+.mk .t b{font-size:11.5px;letter-spacing:.12em;font-weight:800}
+.mk .t span{font-size:12px;color:var(--mut);font-weight:700;font-variant-numeric:tabular-nums}
+/* nettoyage de la bibliothèque */
+#cleanBack{position:absolute;inset:0;background:rgba(0,0,0,.62);z-index:45;display:none;align-items:center;justify-content:center}
+#cleanBack.open{display:flex}
+#clean{width:560px;background:linear-gradient(180deg,var(--dr1),var(--dr2));border:1px solid var(--line);border-radius:16px;padding:20px 22px;box-shadow:0 0 30px var(--glowc2);font-size:15px;line-height:1.5}
+#clean h3{margin:0 0 8px;color:var(--ki);font-size:17px;letter-spacing:.06em}
+#clean p{margin:6px 0}
+#clean .btns{justify-content:flex-start;margin-top:16px}
+#clean .btn{font-size:14px;padding:9px 14px}
+#triage{display:none;margin:0 10px 10px;padding:10px 12px;border-radius:10px;background:var(--chip);border:1px solid var(--ki);font-size:14px;line-height:1.45}
+#triage.on{display:block}
+#triage .btns{justify-content:flex-start;margin-top:8px}
 #rotate{display:none;position:fixed;inset:0;background:#020203;color:#ddd;align-items:center;justify-content:center;text-align:center;padding:30px;font-size:16px;z-index:60}
 @media (orientation:portrait) and (max-width:700px){#rotate{display:flex}}
 </style>
@@ -137,7 +159,7 @@ img{-webkit-user-drag:none;user-select:none}
   </div>
   <div id="flash"></div>
   <img id="logo" alt="KAMÉHAMÉHA by Room Labs">
-  <div class="tb" id="tbL"><button class="tbtn" id="bAna" aria-pressed="false">Analyse</button></div>
+  <div class="tb" id="tbL"><button class="tbtn" id="bAna" aria-pressed="false">Analyse</button><div class="mk" id="mk" tabindex="0" role="slider" aria-label="Master (volume général)" title="Master — glisser, molette, double-clic = 0 dB"><div class="dl"><span class="rg"></span><img alt=""></div><div class="t"><b>MASTER</b><span id="mkv">0.0 dB</span></div></div></div>
   <div class="tb" id="tbR"><button class="tbtn" id="bLib" aria-pressed="false"><img data-ic="archive" alt="">Bibliothèque</button><button class="tbtn" id="bSet">Paramètres</button></div>
   <div id="modes" role="group" aria-label="Type de preset">
     <button data-v="auto" aria-pressed="true">Auto</button>
@@ -172,7 +194,8 @@ img{-webkit-user-drag:none;user-select:none}
     <h2>Bibliothèque <button class="x" data-close="lib" aria-label="Fermer">×</button></h2>
     <div id="libtop"><span id="count">0 / 200</span>
       <div class="seg" id="segFilt"><button data-v="all" aria-pressed="true">Tous</button><button data-v="1">M1</button><button data-v="2">M2</button></div></div>
-    <div id="purge"><div id="purgeTxt"></div><button class="btn" id="purgeGo">Archiver ces presets</button></div>
+    <div id="purge"><div id="purgeTxt"></div><div class="btns" style="justify-content:flex-start;margin-top:8px"><button class="btn" id="purgeOpen">Nettoyer…</button></div></div>
+    <div id="triage"><b>Tri manuel :</b> mets un cadenas sur les presets à garder, puis archive les autres.<div class="btns"><button class="btn main" id="triageGo">Archiver les presets sans cadenas</button><button class="btn" id="triageEnd">Terminer</button></div></div>
     <div id="list"></div>
     <div id="libfoot"><button id="showArch">Archives (0)</button><span style="color:var(--mut)">presets/kamehameha/</span></div>
   </section>
@@ -185,7 +208,7 @@ img{-webkit-user-drag:none;user-select:none}
     <button class="ic" id="lockCur" aria-label="Verrouiller le preset"><img data-ic="cadenas_ouvert" alt=""></button>
     <button class="arr" id="next" aria-label="Preset suivant">›</button>
   </div>
-  <div id="ver">aperçu v0.4<br>Modules 1 + 2</div>
+  <div id="ver">v0.2.0<br>Modules 1 + 2</div>
   <div id="sigbox"><div id="sig"><img src="assets/rl_marque.png" alt=""><span>ROOM LABS<br>AUDIO</span></div><button id="skinBtn"></button></div>
 
   <div id="setBack"><div id="settings" role="dialog" aria-label="Paramètres">
@@ -198,14 +221,22 @@ img{-webkit-user-drag:none;user-select:none}
       <div class="seg" id="segMod"><button data-v="auto">Auto</button><button data-v="m1"><img data-ic="module1" alt="">M1</button><button data-v="m2"><img data-ic="module2" alt="">M2</button><button data-v="random"><img data-ic="aleatoire" alt=""></button></div></div>
     <div class="sr"><div>Répartition du tirage<small>part du Module 1 en mode aléatoire</small></div>
       <div class="seg" id="segW"><button data-v="50">50/50</button><button data-v="60">60/40</button><button data-v="70">70/30</button></div></div>
-    <div class="sr"><div>Nettoyage de la bibliothèque<small>au-delà de 200 presets</small></div>
-      <div class="seg" id="segAggr"><button data-v="never">Jamais</button><button data-v="propose">Proposer</button><button data-v="auto">Auto</button></div></div>
+    <div class="sr"><div>Nettoyage de la bibliothèque<small>tous les 500 presets (2 500 au maximum)</small></div>
+      <div class="seg" id="segAggr"><button data-v="propose">Demander</button><button data-v="auto">Automatique</button></div></div>
+    <div id="licBox"></div>
     <div class="btns" style="justify-content:flex-end"><button class="btn main" id="setClose">Fermer</button></div>
+  </div></div>
+  <div id="cleanBack"><div id="clean" role="dialog" aria-label="Nettoyage de la bibliothèque">
+    <h3>Nettoyage de la bibliothèque</h3>
+    <p id="cleanTxt"></p>
+    <p style="color:var(--mut);font-size:14px">Les presets avec un cadenas sont toujours gardés. Les autres vont dans les archives (dossier _archive) : rien n'est effacé, tu peux les restaurer.</p>
+    <div class="btns"><button class="btn main" id="cleanAuto">Automatique : archiver les presets sans cadenas</button><button class="btn" id="cleanManual">Manuel : je choisis</button><button class="btn" id="cleanLater">Plus tard</button></div>
   </div></div>
   <div id="toast" role="status"></div>
 </div></div>
 <div id="rotate">Tourne ton téléphone à l'horizontale pour voir Kaméhaméha.</div>
 
+<script src="rl_license_ui.js"></script>
 <script>
 "use strict";
 /*ANALYSE-START*/
@@ -421,7 +452,7 @@ function segInit(id,key,def,cb){const el=$(id);let v=store.get(key,def);
   const upd=()=>el.querySelectorAll("button[data-v]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.v===String(v)));
   el.addEventListener("click",e=>{const b=e.target.closest("button[data-v]");if(!b)return;v=b.dataset.v;store.set(key,v);upd();cb&&cb(v)});upd();return()=>v}
 const getMode=segInit("#modes","mode","auto"),getWin=segInit("#segWin","win","energie"),getMod=segInit("#segMod","module","auto"),getW=segInit("#segW","weight","60");
-const getAggr=segInit("#segAggr","aggr","propose",()=>{autoArchive();saveSoon();renderLib()});
+const getAggr=segInit("#segAggr","aggr2","propose",()=>renderLib());
 const getFilt=segInit("#segFilt","filt","all",()=>renderLib());
 $("#segSkin").addEventListener("click",e=>{const b=e.target.closest("button[data-v]");if(b)applySkin(b.dataset.v)});
 $("#skinBtn").onclick=()=>{applySkin(ORDER[(ORDER.indexOf(skinName)+1)%ORDER.length]);toast(`Layout ${SK.label.toLowerCase()}`)};
@@ -449,11 +480,13 @@ function persist(p,fields){Object.assign(p,fields);if(NATIVE){call("updatePreset
 // ---------- Audio ----------
 let ctx=null,bus,master,distDry,distWet,shaper,stut,stutDepth,delay,fb,delWet,rev,revWet,morphLfos=[],vibGain,noiseBuf=null;
 const FX={reverb:0.4,delay:0.2,dist:0,stutter:0};
+let MASTER=1;                                   // gain linéaire 0 → 2 (0 dB par défaut, +6 dB de marge)
+const OUT_TRIM=0.9*0.84139514;                  // -1,5 dB fixes (même valeur que le plugin)
 function irBuffer(sec){const sr=ctx.sampleRate,n=Math.floor(sr*sec),b=ctx.createBuffer(2,n,sr);
   for(let c=0;c<2;c++){const d=b.getChannelData(c);let lp=0;for(let i=0;i<n;i++){lp=lp*0.6+(Math.random()*2-1)*0.4;d[i]=lp*Math.pow(1-i/n,2.6)}}return b}
 function noise(){if(!noiseBuf){const n=ctx.sampleRate*2;noiseBuf=ctx.createBuffer(1,n,ctx.sampleRate);const d=noiseBuf.getChannelData(0);for(let i=0;i<n;i++)d[i]=Math.random()*2-1}return noiseBuf}
 function ensureCtx(){if(NATIVE)return null;if(!ctx){const AC=window.AudioContext||window.webkitAudioContext;ctx=new AC();
-  bus=ctx.createGain();master=ctx.createGain();master.gain.value=0.9;
+  bus=ctx.createGain();master=ctx.createGain();master.gain.value=OUT_TRIM*MASTER;
   distDry=ctx.createGain();distWet=ctx.createGain();shaper=ctx.createWaveShaper();shaper.oversample="2x";
   stut=ctx.createGain();const lfo=ctx.createOscillator();lfo.type="square";lfo.frequency.value=8;stutDepth=ctx.createGain();stutDepth.gain.value=0;lfo.connect(stutDepth);stutDepth.connect(stut.gain);lfo.start();
   bus.connect(distDry);bus.connect(shaper);shaper.connect(distWet);distDry.connect(stut);distWet.connect(stut);
@@ -555,7 +588,21 @@ function noteOff(m,fast){const v=voices.get(m);if(!v)return;voices.delete(m);ord
 function allOff(){[...voices.keys()].forEach(m=>noteOff(m,true))}
 
 // ---------- Bibliothèque ----------
-const LIMIT=200;let lib=store.get("lib",[]),counter=store.get("counter",0),current=null,showArchive=false;
+// ---------- Noms des presets : <bout du nom du fichier>_<style>_<mot>  (ex. Sonnette_Bell_Kaio) ----------
+const STYLE_WORDS={Bass:["Oozaru","Majin","Zenkai","Saiyan"],Bell:["Kaio","Namek","Kame","Tenkaichi"],Pluck:["Senzu","Kikoha","Kienzan","Zanzoken"],
+  Keys:["Capsule","Radar","Tenkaichi","Kame"],Pad:["Kinto","Genkidama","Namek","Aura"],Lead:["Kaioken","Masenko","Makanko","Saiyan"],
+  Texture:["Zanzoken","Taiyoken","Hakai","Fusion"],Nova:["Genkidama","Fusion","Zenkai","Ki"]};
+function srcPart(name){let b=String(name||"").replace(/\.[a-z0-9]{2,5}$/i,"").normalize("NFC");
+  const skip=new Set(["demo","wav","mp3","aif","aiff","flac","ogg","sample","samples","audio","sound","son","final","copy","copie","mix","master","new","untitled"]);
+  const w=b.split(/[^A-Za-zÀ-ÖØ-öø-ÿ]+/).filter(x=>x.length>1&&!skip.has(x.toLowerCase()));
+  let out=w.slice(0,2).map(x=>x[0].toUpperCase()+x.slice(1).toLowerCase()).join("");
+  return out.slice(0,14)||"Son"}
+function presetName(srcName,f,params){const list=STYLE_WORDS[params.timbre]||STYLE_WORDS.Nova;
+  let h=0;const key=(f.hash||"")+Date.now();for(let i=0;i<key.length;i++)h=(h*31+key.charCodeAt(i))>>>0;
+  return `${srcPart(srcName)}_${params.timbre}_${list[h%list.length]}`}
+const algoOf=p=>p.algo||(p.params&&p.params.algo)||"";
+
+const LIMIT=2500,PALIER=500;let lib=store.get("lib",[]),counter=store.get("counter",0),current=null,showArchive=false;
 lib.forEach(p=>{if(p.mode==="sample"&&!SAMPLES.has(p.sample_ref.hash))p.orphan=true});
 let saveT;function saveSoon(){if(NATIVE){clearTimeout(saveT);saveT=setTimeout(renderLib,300);return}clearTimeout(saveT);saveT=setTimeout(()=>{store.set("lib",lib);store.set("counter",counter);renderLib()},400)}
 function uniqueName(base){const used=new Set(lib.map(p=>p.name));if(!used.has(base))return base;
@@ -563,22 +610,40 @@ function uniqueName(base){const used=new Set(lib.map(p=>p.name));if(!used.has(ba
 function newId(){counter+=1;store.set("counter",counter);return"kmh_"+String(counter).padStart(4,"0")}
 function strip(f){const o={};for(const k of["duration","rms","f0","note","conf","stability","centroid","flatness","inharm","attack","decay","sustain","transient","partials","hash"])o[k]=f[k];o.spectrum=(f.spectrum||[]).map(v=>+v.toFixed(3));return o}
 function addPreset(f,params,srcName){const tag=f.note?f.note:f.hash,M=params.generator_module;
-  const p={id:newId(),name:uniqueName(`Kaméhaméha_${M===2?"M2_":""}${tag}_${params.timbre}`),date:new Date().toISOString(),source:srcName,
+  const p={id:newId(),name:uniqueName(presetName(srcName,f,params)),date:new Date().toISOString(),source:srcName,
     tags:[params.timbre.toLowerCase(),"module:"+params.module_tag,params.mode],usage_count:0,last_used:Date.now(),locked:false,archived:false,
     mode:params.mode,generator_module:M,sample_ref:{name:srcName,hash:f.hash},source_features:strip(f),params};
   if(NATIVE){delete p.id;return null}
-  lib.unshift(p);autoArchive();saveSoon();renderLib();return p}
-function candidates(){const old=Date.now()-90*864e5;return lib.filter(p=>!p.archived&&!p.locked&&!(p.mode==="sample"&&(NATIVE?!p.orphan:SAMPLES.has(p.sample_ref.hash)))&&p.last_used<old).sort((a,b)=>a.last_used-b.last_used)}
-function autoArchive(){if(getAggr()!=="auto")return;const act=lib.filter(p=>!p.archived);if(act.length<=LIMIT)return;candidates().slice(0,act.length-LIMIT).forEach(p=>persist(p,{archived:true}))}
+  lib.unshift(p);saveSoon();renderLib();return p}
+const activeList=()=>lib.filter(p=>!p.archived);
+const unlockedList=()=>activeList().filter(p=>!p.locked&&!(current&&p.id===current.id));
+function archiveUnlocked(){const ids=unlockedList().map(p=>p.id);if(!ids.length)return toast("Aucun preset sans cadenas à archiver");
+  const done=n=>{ids.forEach(id=>{const p=lib.find(q=>q.id===id);if(p)p.archived=true});renderLib();toast(`${n} preset(s) archivés — les presets avec cadenas sont gardés`)};
+  if(NATIVE)call("archiveMany",asciiJson(ids)).then(n=>done(typeof n==="number"?n:ids.length));else{done(ids.length);saveSoon()}}
+function openClean(full){const n=activeList().length,u=unlockedList().length;
+  $("#cleanTxt").textContent=full?`Ta bibliothèque est pleine : ${n} presets (maximum 2 500). Nettoie-la pour pouvoir créer de nouveaux presets. ${u} preset(s) n'ont pas de cadenas.`
+    :`Ta bibliothèque vient d'atteindre ${n} presets. ${u} preset(s) n'ont pas de cadenas.`;
+  $("#cleanLater").style.display=full?"none":"";$("#cleanBack").classList.add("open")}
+function checkPalier(){const n=activeList().length;
+  if(n>=LIMIT){if(getAggr()==="auto")archiveUnlocked();else openClean(true);return}
+  if(n>0&&n%PALIER===0){if(getAggr()==="auto")archiveUnlocked();else openClean(false)}}
+let triage=false;
+function setTriage(on){triage=on;$("#triage").classList.toggle("on",on);if(on){showArchive=false;drawer("lib",true)}renderLib()}
+$("#cleanAuto").onclick=()=>{$("#cleanBack").classList.remove("open");archiveUnlocked()};
+$("#cleanManual").onclick=()=>{$("#cleanBack").classList.remove("open");setTriage(true)};
+$("#cleanLater").onclick=()=>$("#cleanBack").classList.remove("open");
+$("#triageGo").onclick=()=>{archiveUnlocked();setTriage(false)};
+$("#triageEnd").onclick=()=>setTriage(false);
+$("#purgeOpen").onclick=()=>openClean(activeList().length>=LIMIT);
 function renderLib(){if(!SK)return;const act=lib.filter(p=>!p.archived),arch=lib.filter(p=>p.archived);
-  $("#count").textContent=`${act.length} / ${LIMIT}`;$("#showArch").textContent=showArchive?"← Retour":`Archives (${arch.length})`;
-  const over=act.length-LIMIT,cand=candidates(),pg=$("#purge");
-  if(getAggr()==="propose"&&over>0&&cand.length){pg.style.display="block";$("#purgeTxt").textContent=`Bibliothèque pleine : ${Math.min(over,cand.length)} preset(s) non utilisés depuis 3 mois peuvent être archivés (récupérables).`}else pg.style.display="none";
+  $("#count").innerHTML=`<b>${act.length}</b> / 2 500 presets`;$("#showArch").textContent=showArchive?"← Retour":`Archives (${arch.length})`;
+  const pg=$("#purge"),unl=unlockedList().length;
+  if(!triage&&act.length>=PALIER&&unl>0){pg.style.display="block";$("#purgeTxt").textContent=act.length>=LIMIT?`Bibliothèque pleine (2 500). ${unl} preset(s) sans cadenas peuvent être archivés.`:`${act.length} presets, dont ${unl} sans cadenas.`}else pg.style.display="none";
   const L=$("#list");L.innerHTML="";const fl=getFilt();const items=(showArchive?arch:act).filter(p=>fl==="all"||String(p.generator_module)===fl);
   if(!items.length)L.innerHTML=`<div class="empty">${showArchive?"Aucun preset archivé.":"Chaque son déposé ajoute ici un preset inédit."}</div>`;
   for(const p of items){const d=document.createElement("div");d.className="it"+(current&&current.id===p.id?" on":"");
     const b=p.orphan?'<span class="bd o">ORPHELIN</span>':p.mode==="synth"?'<span class="bd">SYNTH</span>':'<span class="bd s">SAMPLE</span>';
-    d.innerHTML=`<div class="t"><div class="n"></div><div class="d">${p.id} · M${p.generator_module}${p.params.algo?" "+p.params.algo.toUpperCase():""} · ${p.usage_count} notes</div></div>${b}
+    d.innerHTML=`<div class="t"><div class="n"></div><div class="d">${p.id} · M${p.generator_module}${algoOf(p)?" "+algoOf(p).toUpperCase():""} · ${p.usage_count||0} notes</div></div>${b}
       <button class="ic" data-a="lock" title="${p.locked?"Déverrouiller":"Verrouiller"}" aria-label="${p.locked?"Déverrouiller":"Verrouiller"}">${icon(p.locked?"cadenas":"cadenas_ouvert")}</button>
       <button class="ic" data-a="arch" title="${p.archived?"Restaurer":"Archiver"}" aria-label="${p.archived?"Restaurer":"Archiver"}">${p.archived?"↩":icon("archive")}</button>`;
     d.querySelector(".n").textContent=p.name;
@@ -590,9 +655,9 @@ function renderLib(){if(!SK)return;const act=lib.filter(p=>!p.archived),arch=lib
   renderTray()}
 let orphanPending=null;
 function orphanAsk(p){if(orphanPending!==p.id){orphanPending=p.id;toast("Son source introuvable : clique encore pour régénérer en synthèse pure");return}
+  if(NATIVE&&!p.params){call("getPreset",p.id).then(full=>{if(full){Object.assign(p,full);orphanAsk(p)}});return}
   orphanPending=null;const params=Object.assign({},p.params,{mode:"synth"});p.orphan=false;
   persist(p,{mode:"synth",params,tags:(p.tags||[]).filter(t=>t!=="sample").concat("synth")});setTimeout(()=>loadPreset(p,true),NATIVE?250:0);toast("Preset régénéré en synthèse pure")}
-$("#purgeGo").onclick=()=>{const over=lib.filter(p=>!p.archived).length-LIMIT;candidates().slice(0,over).forEach(p=>persist(p,{archived:true}));saveSoon();renderLib();toast("Presets archivés dans presets/kamehameha/_archive/")};
 $("#showArch").onclick=()=>{showArchive=!showArchive;renderLib()};
 function renderTray(){const pn=$("#pname");if(!current){pn.innerHTML='Aucun preset<small>dépose un son pour commencer</small>';return}
   pn.textContent=current.name;const sm=document.createElement("small");sm.textContent=`${current.id} · M${current.generator_module} · ${current.mode==="synth"?"Synthèse pure":"Sample-based"}`;pn.appendChild(sm);
@@ -600,8 +665,11 @@ function renderTray(){const pn=$("#pname");if(!current){pn.innerHTML='Aucun pres
 $("#lockCur").onclick=()=>{if(!current)return;persist(current,{locked:!current.locked});toast(current.locked?"Preset verrouillé : jamais purgé":"Preset déverrouillé");renderLib()};
 function step(d){const act=lib.filter(p=>!p.archived&&!p.orphan);if(!act.length)return;let i=current?act.findIndex(p=>p.id===current.id):-1;i=(i+d+act.length)%act.length;loadPreset(act[i],true)}
 $("#prev").onclick=()=>step(-1);$("#next").onclick=()=>step(1);
-function modLabel(p){return p.generator_module===2?`Module 2 · ${p.params.algo==="fm"?"FM":"modal"}`:"Module 1"}
-function loadPreset(p,fromList){allOff();current=p;if(NATIVE&&p.id)call("loadPreset",p.id);Object.assign(FX,p.params.fx);ensureCtx();applyFx();applyPresetMods(p.params);renderKnobs();renderLib();showAnalysis(p.source_features,p.params);
+function modLabel(p){return p.generator_module===2?`Module 2 · ${algoOf(p)==="fm"?"FM":"modal"}`:"Module 1"}
+function loadPreset(p,fromList){
+  if(NATIVE&&p.id){call("loadPreset",p.id).then(full=>{if(full){Object.assign(p,full);applyLoaded(p,fromList)}});return}
+  applyLoaded(p,fromList)}
+function applyLoaded(p,fromList){allOff();current=p;Object.assign(FX,p.params.fx);ensureCtx();applyFx();applyPresetMods(p.params);renderKnobs();renderLib();showAnalysis(p.source_features,p.params);
   $("#lName").textContent=p.name;$("#lSub").textContent=`${p.id} · ${p.mode==="synth"?"Synthèse pure":"Sample-based"} · ${p.params.timbre} · ${modLabel(p)}`;
   $("#hint").style.opacity=0;$("#hint").style.pointerEvents="none";$("#landed").style.opacity=1;$("#landed").style.pointerEvents="auto";
   if(fromList)phase="landed"}
@@ -629,7 +697,20 @@ function ring(v){const R=38,c=42,rad=d=>(d-90)*Math.PI/180,pt=d=>[c+R*Math.cos(r
   const arc=(s,e)=>{const[x1,y1]=pt(s),[x2,y2]=pt(e);return`M${x1} ${y1}A${R} ${R} 0 ${e-s>180?1:0} 1 ${x2} ${y2}`};
   return`<svg viewBox="0 0 84 84" aria-hidden="true"><path d="${arc(a0,135)}" stroke="rgba(120,120,140,.35)" stroke-width="3.5" fill="none" stroke-linecap="round"/>${v>0.005?`<path d="${arc(a0,a)}" stroke="var(--ki)" stroke-width="3.5" fill="none" stroke-linecap="round" style="filter:drop-shadow(0 0 4px var(--ki))"/>`:""}</svg>`}
 const knobDraw={};
-function renderKnobs(){if(!SK)return;const box=$("#knobs");box.innerHTML="";
+const mk=$("#mk");
+function dbTxt(v){return v<0.001?"-∞ dB":(20*Math.log10(v)>=0?"+":"")+(20*Math.log10(v)).toFixed(1)+" dB"}
+function drawMaster(){if(!SK)return;mk.querySelector(".rg").innerHTML=ring(MASTER/2);const im=mk.querySelector("img");im.src=A("bouton.webp");
+  im.style.transform=`rotate(${-135+270*MASTER/2}deg)`;$("#mkv").textContent=dbTxt(MASTER);mk.setAttribute("aria-valuetext",dbTxt(MASTER))}
+function setMaster(v,fromHost){MASTER=Math.min(2,Math.max(0,v));if(Math.abs(MASTER-1)<0.02)MASTER=1;drawMaster();
+  if(fromHost)return;if(NATIVE)call("setParam","master",MASTER);else if(ctx)master.gain.setTargetAtTime(OUT_TRIM*MASTER,ctx.currentTime,0.03)}
+(function(){let y0,v0;
+  mk.addEventListener("pointerdown",e=>{ensureCtx();mk.setPointerCapture(e.pointerId);y0=e.clientY;v0=MASTER});
+  mk.addEventListener("pointermove",e=>{if(y0===undefined)return;setMaster(v0+(y0-e.clientY)/120)});
+  mk.addEventListener("pointerup",()=>y0=undefined);mk.addEventListener("pointercancel",()=>y0=undefined);
+  mk.addEventListener("dblclick",()=>setMaster(1));
+  mk.addEventListener("wheel",e=>{e.preventDefault();setMaster(MASTER+(e.deltaY<0?0.04:-0.04))},{passive:false});
+  mk.addEventListener("keydown",e=>{if(e.key==="ArrowUp"||e.key==="ArrowRight"){setMaster(MASTER+0.04);e.preventDefault()}if(e.key==="ArrowDown"||e.key==="ArrowLeft"){setMaster(MASTER-0.04);e.preventDefault()}})})();
+function renderKnobs(){if(!SK)return;drawMaster();const box=$("#knobs");box.innerHTML="";
   KN.forEach(([k,lab,ic],idx)=>{const d=document.createElement("div");d.className="kn";d.tabIndex=0;d.setAttribute("role","slider");d.setAttribute("aria-label",lab);d.setAttribute("aria-valuemin",0);d.setAttribute("aria-valuemax",100);
     const[x,y]=SK.knobs.pos[idx];px(d,{left:x,top:y,transform:`scale(${SK.knobs.scale})`});
     d.innerHTML=`<div class="lb">${icon(ic)}${lab}</div><div class="dial"><span class="rg"></span><img src="${A("bouton.webp")}" alt=""></div><div class="v"></div>`;
@@ -703,24 +784,24 @@ function frame(tm){g2.clearRect(0,0,cv.width,cv.height);const now=performance.no
 
 // ---------- Dépôt d'un son ----------
 let lastSource=null;
-function charge(buffer,name){if(phase==="charge")return;ensureCtx();allOff();
+function charge(buffer,name){if(phase==="charge")return;if(activeList().length>=LIMIT){openClean(true);return toast("Bibliothèque pleine : nettoie-la d'abord")}ensureCtx();allOff();
   const ch=buffer.numberOfChannels,n=buffer.length,mono=new Float32Array(n);for(let c=0;c<ch;c++){const d=buffer.getChannelData(c);for(let i=0;i<n;i++)mono[i]+=d[i]/ch}
   lastSource={mono,sr:buffer.sampleRate,name};
   $("#hint").style.opacity=0;$("#hint").style.pointerEvents="none";$("#landed").style.opacity=0;$("#landed").style.pointerEvents="none";
   $("#msg").style.opacity=1;$("#pct").style.opacity=1;phase="charge";t0=performance.now();chargeDur=1500+Math.random()*900;
   let result;setTimeout(()=>{try{result=build(lastSource)}catch(err){console.error(err);result=null}},30);
   onDone=()=>Promise.resolve(result).then(r=>{if(!r){toast("Ce fichier n'a pas pu être analysé");phase="idle";$("#hint").style.opacity=1;$("#hint").style.pointerEvents="auto";return}
-    current=r;loadPreset(r);toast(`Nouveau preset : ${r.name}`)})}
+    current=r;loadPreset(r);toast(`Nouveau preset : ${r.name}`);setTimeout(checkPalier,900)})}
 function keep(src,f){const w=pickWindow(src.mono,src.sr,getWin()),b=mkBuf(1,w.len,src.sr);b.copyToChannel(src.mono.slice(w.start,w.start+w.len),0);SAMPLES.set(f.hash,b)}
 function build(src){const f=analyze(src.mono,src.sr,getWin());
   const params=generate(f,getMode(),(Date.now()^Math.floor(Math.random()*1e9))>>>0,getMod(),+getW());
   if(!f.empty)keep(src,f);
   lib.forEach(p=>{if(p.sample_ref&&p.sample_ref.hash===f.hash)p.orphan=false});
   if(NATIVE){const tag=f.note?f.note:f.hash,M=params.generator_module;const w=pickWindow(src.mono,src.sr,getWin());
-    const pr={name:`Kaméhaméha_${M===2?"M2_":""}${tag}_${params.timbre}`,date:new Date().toISOString(),source:src.name,
+    const pr={name:presetName(src.name,f,params),date:new Date().toISOString(),source:src.name,
       tags:[params.timbre.toLowerCase(),"module:"+params.module_tag,params.mode],usage_count:0,last_used:Date.now(),locked:false,
       mode:params.mode,generator_module:M,sample_ref:{name:src.name,hash:f.hash},source_features:strip(f),params};
-    return call("savePreset",asciiJson(pr),f.empty?"":f32ToB64(src.mono.slice(w.start,w.start+w.len)),src.sr).then(saved=>{if(saved){lib.unshift(saved);autoArchive();renderLib()}return saved})}
+    return call("savePreset",asciiJson(pr),f.empty?"":f32ToB64(src.mono.slice(w.start,w.start+w.len)),src.sr).then(saved=>{if(saved){lib.unshift(saved);renderLib()}return saved})}
   return addPreset(f,params,src.name)}
 async function decodeBytes(ab,name){try{const buf=await decoder().decodeAudioData(ab);charge(buf,name)}catch(e){toast("Format audio non lu (essaie WAV ou MP3)")}}
 async function loadFile(file){ensureCtx();decodeBytes(await file.arrayBuffer(),file.name)}
@@ -743,20 +824,22 @@ function demo(kind){ensureCtx();const sr=ctx?ctx.sampleRate:44100;let len,fn;
   charge(b,"demo_"+kind+".wav")}
 document.querySelectorAll("[data-demo]").forEach(b=>b.onclick=()=>demo(b.dataset.demo));
 
+function mountLicense(v){if(window.RLLicenseUI)RLLicenseUI.mount($("#licBox"),{call:(...a)=>NATIVE?call(...a):Promise.resolve(null),native:NATIVE,product:"Kaméhaméha",version:v||""})}
 applySkin(store.get("skin","bleu"));
 if(NATIVE){lib=[];
   $("#libfoot span").outerHTML='<button id="openDir">Ouvrir le dossier</button>';$("#openDir").onclick=()=>call("openFolder");
   $("#bLib").addEventListener("click",()=>call("getLibrary").then(l=>{if(Array.isArray(l)){lib=l;if(current){const c=lib.find(q=>q.id===current.id);if(c)current=c}renderLib()}}));
-  window.__JUCE__.backend.addEventListener("params",o=>{for(const k in o)if(k in FX){FX[k]=o[k];knobDraw[k]&&knobDraw[k]()}});
+  window.__JUCE__.backend.addEventListener("params",o=>{for(const k in o){if(k in FX){FX[k]=o[k];knobDraw[k]&&knobDraw[k]()}if(k==="master")setMaster(o[k],true)}});
   window.__JUCE__.backend.addEventListener("notes",arr=>{const prev=new Set(hostNotes.keys());hostNotes.clear();
     for(const[m,l]of arr||[]){hostNotes.set(m,l);if(!prev.has(m))kick=Math.max(kick,l)}
     for(const m of new Set([...prev,...hostNotes.keys()]))keyVis(m,hostNotes.has(m)||voices.has(m))});
-  call("getInit").then(d=>{if(!d)return;lib=Array.isArray(d.library)?d.library:[];if(d.params)for(const k in d.params)if(k in FX)FX[k]=d.params[k];
+  call("getInit").then(d=>{if(!d)return;lib=Array.isArray(d.library)?d.library:[];if(d.params){for(const k in d.params)if(k in FX)FX[k]=d.params[k];if("master" in d.params)setMaster(d.params.master,true)}
+    mountLicense(d.version);if(activeList().length>=LIMIT)setTimeout(()=>openClean(true),1200);
     const c=d.current&&d.current.id?(lib.find(q=>q.id===d.current.id)||d.current):null;
     if(c&&c.params){current=c;showAnalysis(c.source_features||{},c.params);$("#lName").textContent=c.name;$("#lSub").textContent=`${c.id} · ${c.mode==="synth"?"Synthèse pure":"Sample-based"} · ${c.params.timbre} · ${modLabel(c)}`;
       $("#hint").style.opacity=0;$("#hint").style.pointerEvents="none";$("#landed").style.opacity=1;$("#landed").style.pointerEvents="auto";phase="landed"}
     renderKnobs();renderLib();$("#ver").innerHTML=`v${d.version||""}<br>Modules 1 + 2`})}
-else{const p=lib.find(q=>!q.archived&&!q.orphan);if(p){current=p;Object.assign(FX,p.params.fx);renderKnobs();showAnalysis(p.source_features,p.params);renderLib()}}
+else{mountLicense("0.2.0");const p=lib.find(q=>!q.archived&&!q.orphan);if(p){current=p;Object.assign(FX,p.params.fx);renderKnobs();showAnalysis(p.source_features,p.params);renderLib()}}
 requestAnimationFrame(frame);
 </script>
 </body>

@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(Kamehameha VERSION 0.1.2 LANGUAGES C CXX)
+project(Kamehameha VERSION 0.2.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -39,7 +39,8 @@ set(KMH_CORE_SOURCES
 file(GLOB KMH_UI_FILES CONFIGURE_DEPENDS
     ${CMAKE_CURRENT_SOURCE_DIR}/ui/index.html
     ${CMAKE_CURRENT_SOURCE_DIR}/ui/assets/*.webp
-    ${CMAKE_CURRENT_SOURCE_DIR}/ui/assets/*.png)
+    ${CMAKE_CURRENT_SOURCE_DIR}/ui/assets/*.png
+    ${CMAKE_CURRENT_SOURCE_DIR}/common/licensing/rl_license_ui.js)
 juce_add_binary_data(KamehamehaData SOURCES ${KMH_UI_FILES})
 
 # Nom sans accent dans l'hôte (leçon Tortue Génial : FL Studio et les noms accentués)
@@ -67,6 +68,10 @@ juce_add_plugin(Kamehameha
     NEEDS_WEBVIEW2 TRUE)
 
 target_sources(Kamehameha PRIVATE ${KMH_CORE_SOURCES} source/PluginEditor.cpp)
+
+# Licence Moonbase partagée Room Labs Audio (réglages : licensing.json)
+include(${CMAKE_CURRENT_SOURCE_DIR}/common/licensing/RoomLabsLicensing.cmake)
+rl_add_licensing(Kamehameha ${CMAKE_CURRENT_SOURCE_DIR}/licensing.json)
 target_include_directories(Kamehameha PRIVATE source)
 if(MSVC)
     target_compile_options(Kamehameha PRIVATE /utf-8)
@@ -96,6 +101,7 @@ if(KMH_BUILD_TESTS)
     juce_add_console_app(KamehamehaRenderTest PRODUCT_NAME "KamehamehaRenderTest")
     target_sources(KamehamehaRenderTest PRIVATE tests/RenderTest.cpp ${KMH_CORE_SOURCES})
     target_include_directories(KamehamehaRenderTest PRIVATE source)
+    rl_add_licensing(KamehamehaRenderTest ${CMAKE_CURRENT_SOURCE_DIR}/licensing.json)
     if(MSVC)
         target_compile_options(KamehamehaRenderTest PRIVATE /utf-8)
     endif()

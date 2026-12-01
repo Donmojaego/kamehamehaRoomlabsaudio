@@ -110,7 +110,7 @@ int main (int argc, char** argv)
         KamehamehaProcessor proc; 
         proc.setRateAndBufferSizeDetails (sr, 256); proc.prepareToPlay (sr, 256);
         auto all = proc.library.listAll();
-        proc.loadPreset ((*all.getArray())[0], true);
+        proc.loadPreset (proc.library.get ((*all.getArray())[0].getProperty ("id", "").toString()), true);
         juce::AudioBuffer<float> buf (2, 256); juce::MidiBuffer midi; bool nan = false; float peak = 0;
         for (int n = 48; n < 58; ++n) midi.addEvent (juce::MidiMessage::noteOn (1, n, (juce::uint8) 120), 0);
         for (int b = 0; b < 200; ++b) { buf.clear(); proc.processBlock (buf, midi); midi.clear();
@@ -148,11 +148,22 @@ int main (int argc, char** argv)
         p2.prepareToPlay (sr, 256); p2.setStateInformation (st.getData(), (int) st.getSize());
         const bool stateOk = p2.getCurrentId() == p1.getCurrentId() && p2.getCurrentId().isNotEmpty();
         const bool indexOk = libRoot.getChildFile ("index.json").existsAsFile();
+        // nettoyage : archiver tout ce qui n'a pas de cadenas, en une fois
+        auto s3 = a.save (juce::JSON::parse (files[0]), nullptr, 44100);
+        const auto listing = a.listAll();
+        juce::StringArray all; for (auto& e : *listing.getArray()) all.add (e.getProperty ("id", "").toString());
+        const int archivedN = (int) a.archiveMany (all);
+        const bool cleanOk = archivedN >= 1 && ! (bool) a.get (s1.getProperty ("id", "").toString()).getProperty ("archived", true)
+                             && (bool) a.get (s3.getProperty ("id", "").toString()).getProperty ("archived", false);
+        const auto listing2 = a.listAll();
+        const bool lightOk = listing2.size() > 0 && ! listing2[0].hasProperty ("params");
         for (auto [ok, label] : std::vector<std::pair<bool, const char*>> {
                  { idsOk, "deux instances : ID différents (compteur protégé)" }, { namesOk, "même nom : suffixe _b, jamais d'écrasement" },
                  { lockOk, "preset verrouillé : jamais archivé" }, { archOk, "archivage dans _archive/ (récupérable)" },
                  { usageOk, "compteur d'utilisation" }, { orphanOk, "sample disparu : preset marqué orphelin" },
-                 { stateOk, "projet sauvegardé puis rechargé : même preset" }, { indexOk, "index.json unique" } })
+                 { stateOk, "projet sauvegardé puis rechargé : même preset" }, { indexOk, "index.json unique" },
+                 { cleanOk, "nettoyage : presets sans cadenas archivés en une fois, presets verrouillés gardés" },
+                 { lightOk, "liste de la bibliothèque légère (prévue pour 2 500 presets)" } })
         { if (! ok) ++failures; md << "- [" << (ok ? "OK" : "ÉCHEC") << "] " << label << "\n"; }
     }
 

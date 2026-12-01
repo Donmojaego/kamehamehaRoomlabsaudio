@@ -4,7 +4,7 @@
 static const char* mimeFor (const juce::String& path)
 {
     if (path.endsWith (".html")) return "text/html; charset=utf-8";
-    if (path.endsWith (".js")) return "text/javascript; charset=utf-8";
+    if (path.endsWith (".js")) return "text/javascript; charset=utf-8";   // rl_license_ui.js
     if (path.endsWith (".css")) return "text/css";
     if (path.endsWith (".webp")) return "image/webp";
     if (path.endsWith (".png")) return "image/png";
@@ -155,6 +155,26 @@ KamehamehaEditor::KamehamehaEditor (KamehamehaProcessor& p) : AudioProcessorEdit
                     done (juce::var (o));
                 });
         })
+        .withNativeFunction ("getPreset", [this] (Args a, Done done) { done (proc.library.get (a[0].toString())); })
+        .withNativeFunction ("archiveMany", [this] (Args a, Done done)
+        {
+            juce::StringArray ids;
+            if (auto* arr = asObject (a[0]).getArray()) for (auto& v : *arr) ids.add (v.toString());
+            ids.removeString (proc.getCurrentId());               // jamais le preset en cours
+            done (proc.library.archiveMany (ids));
+        })
+        .withNativeFunction ("license", [this] (Args, Done done) { done (proc.license.status()); })
+        .withNativeFunction ("licensePanel", [this] (Args, Done done)
+        {
+            proc.license.showPanel (*this);     // activation en ligne / hors ligne, détails, désactivation de l'ordinateur
+            done ({});
+        })
+        .withNativeFunction ("openUrl", [this] (Args a, Done done)
+        {
+            const auto u = a[0].toString();
+            if (u.startsWith ("https://") || u.startsWith ("http://")) juce::URL (u).launchInDefaultBrowser();
+            done ({});
+        })
         .withNativeFunction ("openFolder", [this] (Args, Done done)
         {
             proc.library.getRoot().startAsProcess();
@@ -163,6 +183,7 @@ KamehamehaEditor::KamehamehaEditor (KamehamehaProcessor& p) : AudioProcessorEdit
 
     web = std::make_unique<WBC> (opts);
     addAndMakeVisible (*web);
+    proc.license.onChanged = [this] { if (web) web->emitEventIfBrowserIsVisible ("license", proc.license.status()); };
     setResizable (true, true);
     if (auto* c = getConstrainer()) c->setFixedAspectRatio ((double) baseW / baseH);
     setResizeLimits (baseW / 2, baseH / 2, baseW * 2, baseH * 2);
@@ -174,6 +195,8 @@ KamehamehaEditor::KamehamehaEditor (KamehamehaProcessor& p) : AudioProcessorEdit
 KamehamehaEditor::~KamehamehaEditor()
 {
     stopTimer();
+    proc.license.onChanged = nullptr;
+    proc.license.closePanel();
     for (auto& id : inGesture) if (auto* prm = proc.state.getParameter (id)) prm->endChangeGesture();
     proc.flushUsage();
 }

@@ -76,7 +76,8 @@ void FxChain::process (const float* mono, juce::AudioBuffer<float>& out, int n,
     }
     for (int i = 0; i < n; ++i)
     {
-        const float g = sMaster.getNextValue() * 0.9f;
+        // niveau de sortie : -1,5 dB fixes (0.1.x × 0.9 → × 0.9 × 0.8414), puis le MASTER du compositeur
+        const float g = sMaster.getNextValue() * 0.9f * 0.84139514f;
         L[i] = std::tanh (L[i] * g);
         if (R) R[i] = std::tanh (R[i] * g);
     }

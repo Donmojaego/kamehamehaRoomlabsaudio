@@ -7,7 +7,7 @@ namespace
 {
     // champs gardés dans index.json ; le reste (params, source_features) vit dans kmh_XXXX.json
     const char* indexKeys[] = { "id", "name", "date", "source", "tags", "usage_count", "last_used", "locked", "archived",
-                                "mode", "generator_module", "sample_ref" };
+                                "mode", "generator_module", "sample_ref", "timbre", "algo", "src" };
 
     juce::String safeHash (const juce::String& h) { return h.retainCharacters ("0123456789abcdefABCDEF").substring (0, 16); }
 }
@@ -72,9 +72,39 @@ juce::var Library::listAll()
     const juce::ScopedLock sl (lock);
     juce::Array<juce::var> out;
     auto idx = readIndex();
+    // liste légère : seulement l'index (jusqu'à 2 500 presets) ; le contenu complet est lu au chargement (get)
     if (auto* arr = idx.getProperty ("presets", juce::var()).getArray())
-        for (auto& e : *arr) out.add (merged (e));
+        for (auto& e : *arr)
+        {
+            auto* o = new juce::DynamicObject();
+            if (auto* eo = e.getDynamicObject()) for (auto& kv : eo->getProperties()) o->setProperty (kv.name, kv.value);
+            const auto hash = e.getProperty ("sample_ref", juce::var()).getProperty ("hash", "").toString();
+            o->setProperty ("orphan", e.getProperty ("mode", "").toString() == "sample" && ! hasSample (hash));
+            out.add (juce::var (o));
+        }
     return out;
+}
+
+juce::var Library::archiveMany (const juce::StringArray& ids)
+{
+    const juce::ScopedLock sl (lock);
+    const juce::InterProcessLock::ScopedLockType ipl (ipLock);
+    auto idx = readIndex();
+    int n = 0;
+    if (auto* arr = idx.getProperty ("presets", juce::var()).getArray())
+        for (auto& e : *arr)
+        {
+            auto* eo = e.getDynamicObject();
+            const auto id = eo->getProperty ("id").toString();
+            if (! ids.contains (id) || (bool) eo->getProperty ("locked") || (bool) eo->getProperty ("archived")) continue;
+            eo->setProperty ("archived", true);
+            auto from = presetFile (id, false), to = presetFile (id, true);
+            to.getParentDirectory().createDirectory();
+            if (from.existsAsFile()) from.moveFileTo (to);
+            ++n;
+        }
+    writeIndex (idx);
+    return n;
 }
 
 juce::var Library::get (const juce::String& id)
@@ -115,6 +145,9 @@ juce::var Library::save (juce::var preset, const juce::AudioBuffer<float>* sampl
     p->setProperty ("locked", (bool) p->getProperty ("locked"));
     p->setProperty ("archived", false);
     p->removeProperty ("orphan");
+    const auto prm = p->getProperty ("params");
+    p->setProperty ("timbre", prm.getProperty ("timbre", ""));
+    p->setProperty ("algo", prm.getProperty ("algo", ""));
 
     // sample source (fenêtre analysée) : samples/<hash>.wav
     const auto hash = safeHash (p->getProperty ("sample_ref").getProperty ("hash", "").toString());

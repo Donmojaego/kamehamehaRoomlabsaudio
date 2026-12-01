@@ -3,6 +3,7 @@
 #include <juce_audio_utils/juce_audio_utils.h>
 #include "engine/Engine.h"
 #include "library/Library.h"
+#include "RLLicense.h"
 #include <deque>
 
 class KamehamehaProcessor : public juce::AudioProcessor
@@ -45,9 +46,11 @@ public:
     kmh::Engine engine;
     kmh::Library library;
     std::atomic<double> hostBpm { 120.0 };
+    rl::License license;                        // Moonbase (réglages : licensing.json)
 
 private:
     juce::var currentPreset;
+    bool wasLicensed = true;
     std::deque<std::shared_ptr<const kmh::Program>> graveyard;
     std::atomic<float>* pReverb = nullptr; std::atomic<float>* pDelay = nullptr; std::atomic<float>* pDist = nullptr;
     std::atomic<float>* pStutter = nullptr; std::atomic<float>* pMaster = nullptr;

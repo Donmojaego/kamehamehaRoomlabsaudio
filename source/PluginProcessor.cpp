@@ -13,7 +13,10 @@ juce::AudioProcessorValueTreeState::ParameterLayout KamehamehaProcessor::createL
     l.add (std::make_unique<P> (ID { "delay", 1 }, "Delay", juce::NormalisableRange<float> (0.f, 1.f), 0.2f, pct));
     l.add (std::make_unique<P> (ID { "dist", 1 }, "Distorsion", juce::NormalisableRange<float> (0.f, 1.f), 0.f, pct));
     l.add (std::make_unique<P> (ID { "stutter", 1 }, "Stutter", juce::NormalisableRange<float> (0.f, 1.f), 0.f, pct));
-    l.add (std::make_unique<P> (ID { "master", 1 }, "Volume", juce::NormalisableRange<float> (0.f, 1.5f), 1.f, pct));
+    // MASTER : gain linéaire 0 → 2 (+6 dB de marge), 0 dB par défaut ; affiché en dB
+    auto db = juce::AudioParameterFloatAttributes().withLabel ("dB").withStringFromValueFunction ([] (float v, int)
+        { return v < 0.001f ? juce::String ("-inf dB") : juce::String (juce::Decibels::gainToDecibels (v), 1) + " dB"; });
+    l.add (std::make_unique<P> (ID { "master", 1 }, "Master", juce::NormalisableRange<float> (0.f, 2.f), 1.f, db));
     return l;
 }
 
@@ -24,6 +27,7 @@ KamehamehaProcessor::KamehamehaProcessor()
     pReverb = state.getRawParameterValue ("reverb");  pDelay = state.getRawParameterValue ("delay");
     pDist = state.getRawParameterValue ("dist");      pStutter = state.getRawParameterValue ("stutter");
     pMaster = state.getRawParameterValue ("master");
+    license.start();
 }
 
 bool KamehamehaProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
@@ -63,6 +67,8 @@ void KamehamehaProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::
         buffer.copyFrom (0, 0, tmp, 0, 0, n); buffer.addFrom (0, 0, tmp, 1, 0, n); buffer.applyGain (0.5f);
     }
     for (int c = buffer.getNumChannels(); --c >= 2;) buffer.clear (c, 0, n);
+    if (! license.allowed()) { if (wasLicensed) buffer.applyGainRamp (0, n, 1.f, 0.f); else buffer.clear(); wasLicensed = false; }
+    else wasLicensed = true;
 }
 
 bool KamehamehaProcessor::loadPreset (const juce::var& preset, bool applyFx)
