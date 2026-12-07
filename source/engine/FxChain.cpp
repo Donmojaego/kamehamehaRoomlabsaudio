@@ -2,65 +2,186 @@
 
 namespace kmh
 {
+// ================= Limiteur true peak =================
+void TruePeakLimiter::prepare (double sampleRate)
+{
+    look = juce::jmax (8, (int) std::round (0.0015 * sampleRate));
+    relCoef = (float) std::exp (-1.0 / (0.08 * sampleRate));
+    // noyau sinc fenêtré (Blackman) à 8 points pour estimer les crêtes entre les échantillons
+    for (int ph = 0; ph < 3; ++ph)
+    {
+        const double f = (ph + 1) * 0.25;
+        double sum = 0;
+        for (int m = 0; m < taps; ++m)
+        {
+            const double x = (m - (taps / 2 - 1)) - f;          // points x[n-7] … x[n+8], position n + f
+            const double sinc = std::abs (x) < 1e-9 ? 1.0 : std::sin (juce::MathConstants<double>::pi * x) / (juce::MathConstants<double>::pi * x);
+            const double u = (x + taps / 2.0) / taps;           // 0 … 1
+            const double w = 0.42 - 0.5 * std::cos (juce::MathConstants<double>::twoPi * u) + 0.08 * std::cos (2 * juce::MathConstants<double>::twoPi * u);
+            h[ph][m] = (float) (sinc * w); sum += sinc * w;
+        }
+        for (int m = 0; m < taps; ++m) h[ph][m] = (float) (h[ph][m] / sum);
+    }
+    histL.assign (taps, 0.f); histR.assign (taps, 0.f);
+    delayL.assign ((size_t) (look + detLag + 1), 0.f); delayR.assign ((size_t) (look + detLag + 1), 0.f);
+    req.assign ((size_t) (look + 1), 1.f); held.assign ((size_t) (look + 1), 1.f);
+    reset();
+}
+
+void TruePeakLimiter::reset()
+{
+    std::fill (histL.begin(), histL.end(), 0.f); std::fill (histR.begin(), histR.end(), 0.f);
+    std::fill (delayL.begin(), delayL.end(), 0.f); std::fill (delayR.begin(), delayR.end(), 0.f);
+    std::fill (req.begin(), req.end(), 1.f); std::fill (held.begin(), held.end(), 1.f);
+    hPos = dPos = rPos = bPos = 0; boxSum = (double) held.size(); gain = 1.f;
+}
+
+void TruePeakLimiter::process (float* L, float* R, int n) noexcept
+{
+    const int H = taps, D = (int) delayL.size(), W = (int) req.size();
+    for (int i = 0; i < n; ++i)
+    {
+        const float xl = L[i], xr = R != nullptr ? R[i] : xl;
+        histL[(size_t) hPos] = xl; histR[(size_t) hPos] = xr;
+        hPos = (hPos + 1) % H;
+        // crête estimée sur l'intervalle [x[n], x[n+1]] avec n = entrée - 8
+        auto peakOf = [&] (const std::vector<float>& hs)
+        {
+            float pk = std::abs (hs[(size_t) ((hPos + taps / 2 - 1) % H)]);
+            for (int ph = 0; ph < 3; ++ph)
+            {
+                float acc = 0;
+                for (int m = 0; m < H; ++m) acc += h[ph][m] * hs[(size_t) ((hPos + m) % H)];
+                pk = juce::jmax (pk, std::abs (acc));
+            }
+            return pk;
+        };
+        const float pk = juce::jmax (peakOf (histL), peakOf (histR));
+        const float r = pk > ceiling ? ceiling / pk : 1.f;
+        req[(size_t) rPos] = r; rPos = (rPos + 1) % W;
+        float mn = 1.f; for (auto v : req) mn = juce::jmin (mn, v);          // maintien sur la fenêtre d'anticipation
+        boxSum += (double) mn - (double) held[(size_t) bPos];
+        held[(size_t) bPos] = mn; bPos = (bPos + 1) % W;
+        const float b = (float) juce::jmin (1.0, boxSum / W);                 // moyenne glissante : descente douce
+        gain = b < gain ? b : b + (gain - b) * relCoef;                        // remontée lente (80 ms)
+
+        delayL[(size_t) dPos] = xl; delayR[(size_t) dPos] = xr;
+        const int rd = (dPos + 1) % D;                                         // le plus ancien = retard look + 8
+        dPos = (dPos + 1) % D;
+        L[i] = delayL[(size_t) rd] * gain;
+        if (R != nullptr) R[i] = delayR[(size_t) rd] * gain;
+    }
+}
+
+// ================= Chaîne d'effets =================
 void FxChain::prepare (double sampleRate, int maxBlock)
 {
     sr = sampleRate;
-    for (auto* s : { &sRev, &sDel, &sDist, &sStut, &sMaster }) s->reset (sr, 0.03);
+    for (auto* s : { &sRev, &sDel, &sDist, &sCol, &sStut }) s->reset (sr, 0.03);
+    sMaster.reset (sr, 0.05);
     dl.assign ((size_t) (sr * 2.1), 0.f); dr.assign ((size_t) (sr * 2.1), 0.f);
-    wet.setSize (2, juce::jmax (16, maxBlock));
+    const int mb = juce::jmax (16, maxBlock);
+    wet.setSize (2, mb); drv.setSize (1, mb); dArr.assign ((size_t) mb, 0.f);
     juce::dsp::Reverb::Parameters rp; rp.roomSize = 0.86f; rp.damping = 0.45f; rp.width = 1.f; rp.wetLevel = 1.f; rp.dryLevel = 0.f;
     reverbL.setParameters (rp);
-    reverbL.prepare ({ sr, (juce::uint32) juce::jmax (16, maxBlock), 2 });
-    comp.prepare ({ sr, (juce::uint32) juce::jmax (16, maxBlock), 2 });
-    comp.setThreshold (-10.f); comp.setRatio (4.f); comp.setAttack (3.f); comp.setRelease (250.f);
+    reverbL.prepare ({ sr, (juce::uint32) mb, 2 });
+    // compresseur doux : il lisse, il n'écrase pas les transitoires
+    comp.prepare ({ sr, (juce::uint32) mb, 2 });
+    comp.setThreshold (-16.f); comp.setRatio (2.f); comp.setAttack (15.f); comp.setRelease (250.f);
+    os = std::make_unique<juce::dsp::Oversampling<float>> (1, 1, juce::dsp::Oversampling<float>::filterHalfBandFIREquiripple, true, true);
+    os->initProcessing ((size_t) mb);
+    osLat = (int) std::round (os->getLatencyInSamples());
+    sideDelay.assign ((size_t) juce::jmax (1, osLat + 1), 0.f);
+    limiter.prepare (sr);
+    latency = osLat + limiter.getLatencySamples();
     reset();
 }
 
 void FxChain::reset()
 {
     std::fill (dl.begin(), dl.end(), 0.f); std::fill (dr.begin(), dr.end(), 0.f);
+    std::fill (sideDelay.begin(), sideDelay.end(), 0.f); sdPos = 0;
     dIdx = 0; dLpL = dLpR = 0; stutPhase = 0;
-    reverbL.reset(); comp.reset();
+    reverbL.reset(); comp.reset(); limiter.reset();
+    if (os) os->reset();
 }
 
-void FxChain::process (const float* mono, juce::AudioBuffer<float>& out, int n,
-                       float reverb, float delay, float dist, float stutter, float masterGain, double bpm, double ppq, bool playing)
+void FxChain::process (const float* mid, const float* side, juce::AudioBuffer<float>& out, int n,
+                       float reverb, float delay, float dist, float colour, float stutter, float masterGain,
+                       double bpm, double ppq, bool playing)
 {
-    sRev.setTargetValue (reverb); sDel.setTargetValue (delay); sDist.setTargetValue (dist);
+    sRev.setTargetValue (reverb); sDel.setTargetValue (delay); sDist.setTargetValue (dist); sCol.setTargetValue (colour);
     sStut.setTargetValue (stutter); sMaster.setTargetValue (masterGain);
     bpm = juce::jlimit (40.0, 300.0, bpm > 0 ? bpm : 120.0);
     const double stutHz = bpm / 15.0;                          // 1/16 de note, 8 Hz à 120 BPM
+    const double ramp = juce::jlimit (0.01, 0.2, 0.003 * stutHz); // rampes de 3 ms (fraction de période)
     const int dTime = juce::jlimit (1, (int) dl.size() - 1, (int) (0.75 * 60.0 / bpm * sr));   // croche pointée
     const float lpA = std::exp (-2.f * juce::MathConstants<float>::pi * 3200.f / (float) sr);
     if (playing) stutPhase = std::fmod (ppq * 4.0, 1.0);      // calé sur la grille de l'hôte
 
+    if (drv.getNumSamples() < n) { drv.setSize (1, n, false, false, true); dArr.resize ((size_t) n); }
+    if (wet.getNumSamples() < n) wet.setSize (2, n, false, false, true);
+
+    // ---- 1) l'unique saturation audible : couleur du preset + distorsion, suréchantillonnée ×2
+    auto* dv = drv.getWritePointer (0);
+    for (int i = 0; i < n; ++i)
+    {
+        dv[i] = mid[i];
+        dArr[(size_t) i] = juce::jlimit (0.f, 1.f, sDist.getNextValue() + 0.5f * sCol.getNextValue());
+    }
+    {
+        juce::dsp::AudioBlock<float> blk (drv); auto sub = blk.getSubBlock (0, (size_t) n);
+        auto up = os->processSamplesUp (sub);
+        const int un = (int) up.getNumSamples();
+        auto* u = up.getChannelPointer (0);
+        for (int j = 0; j < un; ++j)
+        {
+            const float d = dArr[(size_t) juce::jmin (n - 1, j / 2)];
+            if (d < 1e-4f) continue;
+            const float k = 1.f + d * 10.f;                      // courbe douce (0.2.x : 1 + 40·d)
+            const float sk = std::sqrt (k);
+            const float y = (1.f - d) * u[j] + d * std::tanh (k * u[j]) / sk;
+            const float norm = std::pow ((1.f - d) + d * sk, 0.6f);   // niveau compensé : pas de bond de volume
+            u[j] = y / norm;
+        }
+        os->processSamplesDown (sub);
+    }
+
     auto* L = out.getWritePointer (0);
     auto* R = out.getNumChannels() > 1 ? out.getWritePointer (1) : nullptr;
-    if (wet.getNumSamples() < n) wet.setSize (2, n, false, false, true);
     auto* wl = wet.getWritePointer (0); auto* wr = wet.getWritePointer (1);
+    const int SD = (int) sideDelay.size();
 
     for (int i = 0; i < n; ++i)
     {
-        const float d = sDist.getNextValue(), st = sStut.getNextValue(), dv = sDel.getNextValue(), rv = sRev.getNextValue();
-        float x = mono[i];
-        // distorsion (mêmes courbes que l'aperçu)
-        const float k = 1.f + d * 40.f;
-        x = x * (1.f - d * 0.6f) + std::tanh (k * x) / std::tanh (k) * d * 0.8f;
-        // stutter : porte carrée
-        const float sq = stutPhase < 0.5 ? 1.f : -1.f;
-        x *= (1.f - st * 0.5f) + st * 0.5f * sq;
+        const float st = sStut.getNextValue(), dvl = sDel.getNextValue(), rv = sRev.getNextValue();
+        float x = dv[i];
+        // side retardé comme le mid (latence du suréchantillonnage)
+        sideDelay[(size_t) sdPos] = side[i];
+        const float sd = sideDelay[(size_t) ((sdPos + 1) % SD)];
+        sdPos = (sdPos + 1) % SD;
+        // stutter : porte trapézoïdale (rampes cosinus de 3 ms)
+        double g;
+        const double ph = stutPhase;
+        if (ph < ramp) g = 0.5 - 0.5 * std::cos (juce::MathConstants<double>::pi * ph / ramp);
+        else if (ph < 0.5) g = 1.0;
+        else if (ph < 0.5 + ramp) g = 0.5 + 0.5 * std::cos (juce::MathConstants<double>::pi * (ph - 0.5) / ramp);
+        else g = 0.0;
+        const float gate = (1.f - st * 0.5f) + st * 0.5f * (float) (2.0 * g - 1.0);
+        x *= gate;
+        const float sg = sd * gate;
         stutPhase += stutHz / sr; if (stutPhase >= 1.0) stutPhase -= 1.0;
         // delay stéréo croisé avec passe-bas dans la boucle
         const int rIdx = (dIdx - dTime + (int) dl.size()) % (int) dl.size();
-        const float fb = 0.2f + dv * 0.5f;
+        const float fb = 0.2f + dvl * 0.5f;
         dLpL = (1 - lpA) * dl[(size_t) rIdx] + lpA * dLpL;
         dLpR = (1 - lpA) * dr[(size_t) rIdx] + lpA * dLpR;
         dl[(size_t) dIdx] = x + dLpR * fb;
         dr[(size_t) dIdx] = dLpL * fb;
         dIdx = (dIdx + 1) % (int) dl.size();
-        const float dw = dv * 0.7f;
-        L[i] = x + dLpL * dw;
-        if (R) R[i] = x + dLpR * dw;
+        const float dw = dvl * 0.7f;
+        L[i] = x + sg + dLpL * dw;
+        if (R) R[i] = x - sg + dLpR * dw;
         wl[i] = x * rv * 0.9f; wr[i] = x * rv * 0.9f;
     }
     // reverb (Freeverb, légère pour un PC modeste)
@@ -74,12 +195,18 @@ void FxChain::process (const float* mono, juce::AudioBuffer<float>& out, int n,
         juce::dsp::AudioBlock<float> blk (out); auto sub = blk.getSubBlock (0, (size_t) n).getSubsetChannelBlock (0, 2);
         comp.process (juce::dsp::ProcessContextReplacing<float> (sub));
     }
+    // niveau de sortie : -1,5 dB fixes, puis le MASTER du compositeur, puis le limiteur true peak (-1 dBTP)
     for (int i = 0; i < n; ++i)
     {
-        // niveau de sortie : -1,5 dB fixes (0.1.x × 0.9 → × 0.9 × 0.8414), puis le MASTER du compositeur
         const float g = sMaster.getNextValue() * 0.9f * 0.84139514f;
-        L[i] = std::tanh (L[i] * g);
-        if (R) R[i] = std::tanh (R[i] * g);
+        L[i] *= g; if (R) R[i] *= g;
+    }
+    limiter.process (L, R, n);
+    for (int i = 0; i < n; ++i)
+    {
+        if (! std::isfinite (L[i])) L[i] = 0.f;
+        L[i] = juce::jlimit (-0.99f, 0.99f, L[i]);                // filet ultime (jamais atteint : limiteur à -1,1 dBFS)
+        if (R) { if (! std::isfinite (R[i])) R[i] = 0.f; R[i] = juce::jlimit (-0.99f, 0.99f, R[i]); }
     }
 }
 }

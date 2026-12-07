@@ -20,6 +20,21 @@ namespace
     };
     const SineTable& sine() { static const SineTable t; return t; }
     inline double centsToRatio (double c) { return std::pow (2.0, c / 1200.0); }
+
+    // oscillateurs à bande limitée (polyBLEP) pour les oscillateurs cachés
+    inline double blep (double t, double dt) noexcept
+    {
+        if (t < dt)       { t /= dt; return t + t - t * t - 1.0; }
+        if (t > 1.0 - dt) { t = (t - 1.0) / dt; return t * t + t + t + 1.0; }
+        return 0.0;
+    }
+    inline double sawBL (double ph, double dt) noexcept { return 2.0 * ph - 1.0 - blep (ph, dt); }
+    inline double pulseBL (double ph, double dt, double pw) noexcept
+    {
+        double ph2 = ph + 1.0 - pw; ph2 -= std::floor (ph2);
+        return (ph < pw ? 1.0 : -1.0) + blep (ph, dt) - blep (ph2, dt);
+    }
+    inline double tri (double ph) noexcept { return 1.0 - 4.0 * std::abs (ph - 0.5); }
 }
 
 Voice::Biquad Voice::makeBandpass (double f, double q, double sr)
@@ -57,7 +72,9 @@ void Voice::setupAdditive (const std::vector<Partial>& parts, float scale)
             const double det = layer == 1 ? ((i % 2) ? 1.0 : -1.0) * p.detune : 0.0;
             o.inc = f * centsToRatio (det) / sr;
             o.phase = rand01();
-            o.amp = q.a * norm * mix;
+            // fondu des partiels proches de Nyquist (pas d'apparition/disparition brutale en jouant dans l'aigu)
+            const float nyFade = (float) juce::jlimit (0.0, 1.0, (ny - f) / (ny * 0.1));
+            o.amp = q.a * norm * mix * nyFade;
             o.cur = o.amp;
             o.lfo = (int) (i % 3);
             o.morphAmp = percussivePartials ? 0.f : o.amp * p.morph;
@@ -67,23 +84,49 @@ void Voice::setupAdditive (const std::vector<Partial>& parts, float scale)
     }
 }
 
-void Voice::start (int n, float vel, const SoundParams& params, const juce::AudioBuffer<float>* smp,
-                   double sampleSourceRate, double sampleRate, juce::uint32 seed)
+void Voice::setupHidden()
 {
-    p = params; sample = smp; srcRate = sampleSourceRate > 0 ? sampleSourceRate : sampleRate;
+    numHid = 0;
+    float total = 0;
+    for (auto& h : p.hidden)
+    {
+        if (h.role == HiddenRole::off || h.level <= 0.0005f) continue;
+        const double f = freq * h.ratio;
+        if (f < 18.0 || f > sr * 0.4) continue;                      // trop grave ou trop aigu : inactif (0 CPU)
+        auto& o = hid[(size_t) numHid++];
+        o.role = h.role; o.width = h.width; o.cur = 1.f;
+        o.soft = f > 5000.0;                                         // dans l'aigu : formes douces (pas de repliement)
+        const double det = h.role == HiddenRole::pair ? juce::jmax (2.0, (double) h.detune) : 0.0;
+        o.inc[0] = f * centsToRatio (det) / sr;
+        o.inc[1] = f * centsToRatio (-det) / sr;                     // symétrique : la note centrale reste juste
+        o.ph[0] = rand01(); o.ph[1] = rand01();
+        o.lfoInc = h.rate / sr; o.lfoPh = rand01();
+        o.amp = h.level * 0.3f * velocity;
+        total += h.level;
+    }
+    // budget de niveau : le moteur principal laisse un peu de place quand des couches cachées sont actives
+    mainScale = 1.f / (1.f + total * 1.4f);
+    hidDecay = (p.module == 1 && p.isPercussive())
+             ? (float) std::exp (-1.0 / (juce::jmax (0.05, (double) p.decay) / 2.0 * sr)) : 1.f;
+}
+
+void Voice::start (int n, float vel, const SoundParams& params, const SampleData* smp, double sampleRate, juce::uint32 seed)
+{
+    p = params; sample = (smp != nullptr && smp->ok()) ? smp : nullptr;
     sr = sampleRate; note = n; velocity = vel; rng = seed | 1u;
     freq = 440.0 * std::pow (2.0, (n - 69) / 12.0);
-    t = 0; active = true; released = false; numOsc = 0; numModes = 0; granular = false;
-    env = 0; inAttack = true; envTarget = 1;
+    t = 0; active = true; released = false; numOsc = 0; numModes = 0; numHid = 0; granular = false; fmIndexMax = 1e9;
+    dcX[0] = dcX[1] = dcY[0] = dcY[1] = 0; dcR = 1.0 - juce::MathConstants<double>::twoPi * 10.0 / sampleRate;
+    env = 0; inAttack = true; envTarget = 1; vGain = 1.f; mainScale = 1.f;
     for (auto& g : grains) g.on = false;
     carPh[0] = carPh[1] = modPh[0] = modPh[1] = m2Ph = subPh = 0;
-    svfIc1 = svfIc2 = 0;
+    fMid = {}; fSide = {}; fCount = 0; fEnvVal = 0; fEnvAtRelease = 0; relStart = 0;
+    lfoPhase0 = rand01();
+    fK = 1.0 / juce::jmax (0.5, (double) p.res);
+    fComp = 1.0 / (1.0 + juce::jmax (0.0, (double) p.res - 0.7) * 0.45);     // résonance auto-limitée
+    updateFilter (0);
 
-    // passe-bas de sortie (Q 0.6 comme l'aperçu) et saturation
-    svfG = std::tan (juce::MathConstants<double>::pi * juce::jmin ((double) p.cutoff, sr * 0.45) / sr);
-    svfK = 1.0 / 0.6;
-    satK = p.sat > 0 ? 1.f + p.sat * 6.f : 0.f;
-    satNorm = satK > 0 ? 1.f / std::tanh (satK) : 1.f;
+    setupHidden();
 
     if (p.module == 2)
     {
@@ -107,21 +150,31 @@ void Voice::start (int n, float vel, const SoundParams& params, const juce::Audi
             }
             tone = makeLowpass (p.exciteTone, 0.7071, sr);
             smpPos = 0;
-            smpRate = juce::jlimit (0.25, 4.0, freq / p.root) * srcRate / sr;
+            smpRate = sample != nullptr ? juce::jlimit (0.25, 4.0, freq / p.root) * sample->rate / sr : 1.0;
+        }
+        else
+        {
+            // FM : on compte les bandes latérales qui tiennent sous 0,45·fs (K) et on borne l'indice pour que
+            // la première bande qui dépasserait reste sous -50 dB (J_{K+1}(I) ≈ (I/2)^(K+1) / (K+1)!) → pas de repliement
+            const double fm = freq * p.modRatio * (1.0 + p.mod2 * 0.7);
+            const int K = (int) juce::jlimit (0.0, 40.0, std::floor ((0.45 * sr - freq) / juce::jmax (1.0, fm)));
+            double fact = 1; for (int k = 2; k <= K + 1; ++k) fact *= k;
+            fmIndexMax = 2.0 * std::pow (0.003 * fact, 1.0 / (K + 1));
         }
         autoStopAt = p.isPercussive() ? p.attack + p.decay * 6.0 + 1.0 : 1e9;
     }
     else
     {
-        const bool useSample = p.sampleMode && sample != nullptr && sample->getNumSamples() > 64;
+        const bool useSample = p.sampleMode && sample != nullptr;
         if (! useSample) setupAdditive (p.partials, p.sampleMode ? 0.3f : 0.32f);
         else
         {
             std::vector<Partial> body (p.partials.begin(), p.partials.begin() + (std::ptrdiff_t) juce::jmin<size_t> (3, p.partials.size()));
             setupAdditive (body, 0.3f * p.body);
             granular = true;
-            grainRateBase = freq / p.root * srcRate / sr;
-            grainAmp = 0.55f * vel / std::sqrt (juce::jmax (1.f, p.density * p.grain));
+            grainRateBase = freq / p.root * sample->rate / sr;
+            // somme des grains plafonnée : gain en 1/√(grains superposés)
+            grainAmp = 1.4f * vel / std::sqrt (juce::jmax (1.f, p.density * p.grain));   // sample normalisé à -18 dBFS RMS
             nextGrainIn = 0; grainEndAt = 1e9;
         }
         autoStopAt = p.isPercussive() ? p.attack + p.decay * 4.0 + 1.0 : 1e9;
@@ -136,7 +189,23 @@ void Voice::release (bool fast)
     relTime = fast ? 0.03 : p.release;
     envTarget = 0;
     envCoef = std::exp (-1.0 / (juce::jmax (0.002, relTime / 4.0) * sr));
+    fEnvAtRelease = fEnvVal; relStart = t;
     if (granular) grainEndAt = t + relTime * 1.2;
+}
+
+void Voice::updateFilter (double gt) noexcept
+{
+    // enveloppe de filtre
+    if (! released)
+    {
+        if (t < p.attack) fEnvVal = t / juce::jmax (0.001, (double) p.attack);
+        else fEnvVal = p.fSustain + (1.0 - p.fSustain) * std::exp (-(t - p.attack) / juce::jmax (0.01, (double) p.fDecay));
+    }
+    else fEnvVal = fEnvAtRelease * std::exp (-(t - relStart) / juce::jmax (0.01, relTime / 3.0));
+    double oct = p.fEnv * fEnvVal + p.fVel * (velocity - 0.75);
+    if (p.fLfoDepth > 0 && p.fLfoRate > 0) oct += p.fLfoDepth * std::sin (twoPi * (p.fLfoRate * gt + lfoPhase0));
+    const double fc = juce::jlimit (30.0, sr * 0.45, (double) p.cutoff * std::pow (2.0, oct));
+    fG = std::tan (juce::MathConstants<double>::pi * fc / sr);
 }
 
 void Voice::spawnGrain()
@@ -145,32 +214,42 @@ void Voice::spawnGrain()
     for (auto& g : grains)
     {
         if (g.on) continue;
-        const double rate = grainRateBase * centsToRatio ((rand01() * 2 - 1) * p.jitter);
+        double rate = grainRateBase * centsToRatio ((rand01() * 2 - 1) * p.jitter);
+        rate = juce::jlimit (0.0625, 4.0, rate);                           // +2 octaves au maximum
         const double gs = p.grain * (0.8 + rand01() * 0.4);
         double pos = p.pos + std::sin (t * p.driftRate * twoPi) * p.drift + (rand01() * 2 - 1) * p.spray;
         pos = juce::jlimit (0.0, 1.0, pos);
-        const double srcLen = sample->getNumSamples();
-        const double need = gs * sr * rate;
-        g.pos = pos * juce::jmax (0.0, srcLen - need - 2);
-        g.rate = rate; g.len = juce::jmax (8, (int) (gs * sr)); g.age = 0; g.amp = grainAmp; g.on = true;
+        const double srcLen = sample->length;
+        const int len = juce::jmax (16, (int) (gs * sr));
+        const double need = len * rate;
+        g.rev = rand01() < p.reverseProb;
+        const double room = juce::jmax (0.0, srcLen - need - 4);
+        g.pos = g.rev ? juce::jmin (srcLen - 3, need + pos * room) : pos * room;
+        g.rate = rate; g.len = len; g.age = 0; g.amp = grainAmp;
+        g.pan = (rand01() * 2 - 1) * p.grainPan;
+        g.src = sample->forRate (rate);                                   // niveau filtré adapté à la transposition
+        g.on = true;
         return;
     }
 }
 
-void Voice::render (float* out, int numSamples, double blockStartTime)
+void Voice::render (float* outMid, float* outSide, int numSamples, double blockStartTime)
 {
     if (! active) return;
     const auto& S = sine();
     const double dt = 1.0 / sr;
-    const float* src = sample != nullptr ? sample->getReadPointer (0) : nullptr;
-    const int srcLen = sample != nullptr ? sample->getNumSamples() : 0;
+    const int srcLen = sample != nullptr ? sample->length : 0;
     const bool m2 = p.module == 2, fm = m2 && p.algo == "fm", modal = m2 && p.algo == "modal";
     const double attackCoefSus = std::exp (-1.0 / (juce::jmax (0.005, p.decay / 3.0) * sr));
+    const double endFade = 0.01 * sr;                     // 10 ms avant la fin du sample
+    const float* smpLevel = (modal && p.sampleMode && sample != nullptr) ? sample->forRate (smpRate) : nullptr;
+    const float limThr = 0.7f, limRel = (float) std::exp (-1.0 / (0.08 * sr)), limAtk = (float) std::exp (-1.0 / (0.0005 * sr));
 
     for (int i = 0; i < numSamples; ++i)
     {
         const double gt = blockStartTime + i * dt;           // temps global (LFO partagés)
-        // ---- enveloppe
+        if ((fCount++ & 15) == 0) updateFilter (gt);
+        // ---- enveloppe d'amplitude
         if (inAttack)
         {
             env = juce::jmin (1.0, t / juce::jmax (0.001, (double) p.attack));
@@ -185,21 +264,18 @@ void Voice::render (float* out, int numSamples, double blockStartTime)
         else env = envTarget + (env - envTarget) * envCoef;
 
         const double vib = p.vibrato > 0 ? centsToRatio (p.vibrato * std::sin (twoPi * 5.2 * gt)) : 1.0;
-        double s = 0;
+        double s = 0, sd = 0;
 
-        if (! m2 || numOsc > 0)
+        for (int k = 0; k < numOsc; ++k)
         {
-            for (int k = 0; k < numOsc; ++k)
-            {
-                auto& o = osc[(size_t) k];
-                float a;
-                if (percussivePartials) { a = o.cur; if (t >= p.attack) o.cur *= o.decayCoef; }
-                else a = o.amp + o.morphAmp * (float) std::sin (twoPi * p.morphRates[o.lfo] * gt);
-                s += a * S (o.phase);
-                o.phase += o.inc * vib;
-            }
+            auto& o = osc[(size_t) k];
+            float a;
+            if (percussivePartials) { a = o.cur; if (t >= p.attack) o.cur *= o.decayCoef; }
+            else a = o.amp + o.morphAmp * (float) std::sin (twoPi * p.morphRates[o.lfo] * gt);
+            s += a * S (o.phase);
+            o.phase += o.inc * vib;
         }
-        if (granular && src != nullptr)
+        if (granular && sample != nullptr)
         {
             if (t < grainEndAt)
             {
@@ -209,25 +285,26 @@ void Voice::render (float* out, int numSamples, double blockStartTime)
             for (auto& g : grains)
             {
                 if (! g.on) continue;
-                const int ip = (int) g.pos;
-                if (ip + 1 >= srcLen || g.age >= g.len) { g.on = false; continue; }
-                const float fr = (float) (g.pos - ip);
-                const float v = src[ip] + fr * (src[ip + 1] - src[ip]);
-                const float half = g.len * 0.5f;
-                const float e = g.age < half ? g.age / half : (g.len - g.age) / half;
-                s += v * e * g.amp;
-                g.pos += g.rate; ++g.age;
+                const double remaining = (g.rev ? (g.pos - 2.0) : (srcLen - 3.0 - g.pos)) / g.rate;
+                if (remaining <= 0 || g.age >= g.len) { g.on = false; continue; }
+                // fenêtre de Hann + fondu de sortie si le grain arrive au bout du sample
+                const float w = 0.5f - 0.5f * S ((double) g.age / g.len + 0.25);
+                const float fe = (float) juce::jmin (1.0, remaining / endFade);
+                const float v = SampleData::read (g.src, srcLen, g.pos) * w * fe * g.amp;
+                s += v; sd += v * g.pan * 0.7f;
+                g.pos += g.rev ? -g.rate : g.rate; ++g.age;
             }
         }
         if (fm)
         {
             const double idx = t < p.attack ? 1.0 : p.indexSustain + (1.0 - p.indexSustain) * std::exp (-(t - p.attack) / p.indexDecay);
+            const double I = juce::jmin ((double) p.index * idx, fmIndexMax);
             for (int L = 0; L < 2; ++L)
             {
                 const double mix = L == 0 ? 1.0 : p.layerMix;
                 double mf = freq * p.modRatio * (L == 1 ? centsToRatio (p.detune) : 1.0);
                 if (p.mod2 > 0) { mf += freq * p.mod2 * 0.7 * S (m2Ph); }
-                const double dev = p.index * freq * p.modRatio * idx;
+                const double dev = I * freq * p.modRatio;
                 const double cf = freq * vib + dev * S (modPh[L]);
                 s += 0.2 * velocity * mix * S (carPh[L]);
                 carPh[L] += cf * dt; modPh[L] += mf * dt;
@@ -238,33 +315,77 @@ void Voice::render (float* out, int numSamples, double blockStartTime)
         }
         if (modal)
         {
-            const double n = tone.process (nextNoise());
+            const double nz = tone.process (nextNoise());
             const double imp = t < 0.001 ? 1.0 : std::exp (-(t - 0.001) / p.exciteLen);
             const double bowLvl = p.bow * juce::jmin (1.0, t / juce::jmax (0.02, (double) p.attack));
             double sm = 0;
-            if (p.sampleMode && src != nullptr)
+            if (smpLevel != nullptr)
             {
-                const int ip = (int) smpPos;
-                if (ip + 1 < srcLen) { const double fr = smpPos - ip; sm = 0.03 * (src[ip] + fr * (src[ip + 1] - src[ip])); smpPos += smpRate; }
+                const double remaining = (srcLen - 3.0 - smpPos) / smpRate;
+                if (remaining > 0)
+                {
+                    sm = 0.03 * SampleData::read (smpLevel, srcLen, smpPos) * juce::jmin (1.0, remaining / endFade);
+                    smpPos += smpRate;
+                }
             }
-            const double ni = n * imp, nb = n * bowLvl;
+            const double ni = nz * imp, nb = nz * bowLvl;
             for (int k = 0; k < numModes; ++k)
             {
                 auto& r = modes[(size_t) k];
                 s += r.out * r.bp.process (ni * r.ig + nb * r.bg + sm * r.sg);
             }
         }
+        s *= mainScale;
 
-        // ---- enveloppe, saturation, passe-bas
-        double y = s * env;
-        if (satK > 0) y = std::tanh (satK * y) * satNorm;
-        const double v3 = y - svfIc2, v1 = (svfIc1 + svfG * v3) / (1.0 + svfG * (svfG + svfK)), v2 = svfIc2 + svfG * v1;
-        svfIc1 = 2 * v1 - svfIc1; svfIc2 = 2 * v2 - svfIc2;
-        out[i] += (float) v2;
+        // ---- oscillateurs cachés (seuls les actifs sont calculés)
+        for (int k = 0; k < numHid; ++k)
+        {
+            auto& o = hid[(size_t) k];
+            double a = 0, side = 0;
+            switch (o.role)
+            {
+                case HiddenRole::sub:  a = S (o.ph[0]); break;
+                case HiddenRole::harm: a = o.soft ? tri (o.ph[0]) : sawBL (o.ph[0], o.inc[0]) * 0.8; break;
+                case HiddenRole::pair:
+                {
+                    const double x1 = o.soft ? tri (o.ph[0]) : sawBL (o.ph[0], o.inc[0]) * 0.8;
+                    const double x2 = o.soft ? tri (o.ph[1]) : sawBL (o.ph[1], o.inc[1]) * 0.8;
+                    a = (x1 + x2) * 0.5; side = (x1 - x2) * 0.5 * o.width;
+                    break;
+                }
+                case HiddenRole::motion:
+                {
+                    const double l = S (o.lfoPh);
+                    const double pw = 0.5 + 0.3 * l;
+                    a = (o.soft ? tri (o.ph[0]) : pulseBL (o.ph[0], o.inc[0], pw) * 0.6) * (1.0 + 0.2 * S (o.lfoPh * 0.7 + 0.3));
+                    side = a * l * o.width * 0.5;
+                    o.lfoPh += o.lfoInc; o.lfoPh -= std::floor (o.lfoPh);
+                    break;
+                }
+                case HiddenRole::off: break;
+            }
+            const double g = o.amp * o.cur;
+            s += a * g; sd += side * g;
+            if (t >= p.attack) o.cur *= hidDecay;
+            o.ph[0] += o.inc[0] * vib; o.ph[0] -= std::floor (o.ph[0]);
+            o.ph[1] += o.inc[1] * vib; o.ph[1] -= std::floor (o.ph[1]);
+        }
+
+        // ---- enveloppe, filtre (résonance compensée), limiteur de sécurité (gain seulement)
+        double y = fMid.process (s * env, fG, fK) * fComp;
+        double ys = fSide.process (sd * env, fG, fK) * fComp;
+        const float pk = (float) (std::abs (y) + std::abs (ys));
+        const float target = pk > limThr ? limThr / pk : 1.f;
+        vGain = target < vGain ? target + (vGain - target) * limAtk : target + (vGain - target) * limRel;
+        y *= vGain; ys *= vGain;
+        { const double a = y - dcX[0] + dcR * dcY[0]; dcX[0] = y; dcY[0] = a; y = a; }
+        { const double a = ys - dcX[1] + dcR * dcY[1]; dcX[1] = ys; dcY[1] = a; ys = a; }
+        outMid[i] += (float) y;
+        outSide[i] += (float) ys;
         t += dt;
     }
 
-    if (! std::isfinite (svfIc1) || ! std::isfinite (svfIc2)) { active = false; return; }
+    if (! std::isfinite (fMid.ic1) || ! std::isfinite (fMid.ic2) || ! std::isfinite (fSide.ic1)) { active = false; return; }
     if ((released && env < 1e-4) || t > autoStopAt) active = false;
 }
 }

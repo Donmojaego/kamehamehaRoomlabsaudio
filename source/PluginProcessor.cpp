@@ -39,6 +39,7 @@ bool KamehamehaProcessor::isBusesLayoutSupported (const BusesLayout& layouts) co
 void KamehamehaProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
     engine.prepare (sampleRate, samplesPerBlock);
+    setLatencySamples (engine.getLatencySamples());          // suréchantillonnage + anticipation du limiteur (≈ 1,6 ms)
     keyboard.reset();
 }
 
@@ -81,7 +82,9 @@ bool KamehamehaProcessor::loadPreset (const juce::var& preset, bool applyFx)
     prog->params.sampleMode = preset.getProperty ("mode", params.getProperty ("mode", "synth")).toString() == "sample";
     const auto hash = preset.getProperty ("sample_ref", juce::var()).getProperty ("hash", "").toString();
     if (hash.isNotEmpty()) library.loadSample (hash, prog->sample, prog->sampleRate);
-    if (prog->params.sampleMode && ! prog->hasSample()) prog->params.sampleMode = false;   // orphelin : rejoué en synthèse
+    if (prog->hasSample()) prog->prepareSample();            // nettoyage + normalisation + niveaux filtrés (le moteur ne lit jamais le brut)
+    if (prog->params.sampleMode && ! prog->clean.ok()) prog->params.sampleMode = false;   // orphelin : rejoué en synthèse
+    kmh::Engine::calibrate (*prog);                            // niveau cohérent d'un preset à l'autre
 
     graveyard.push_back (engine.getProgram());
     while (graveyard.size() > 4) graveyard.pop_front();

@@ -49,7 +49,7 @@ jobs:
       - name: Presets de test (analyse réelle de l'interface)
         run: node tests/make_fixtures.js
 
-      - name: Tests audio (32 presets, polyphonie, bibliothèque, état du projet)
+      - name: Vérificateur anti-bug / anti-clipping (57 presets, accords, true peak, aliasing, clics, bibliothèque)
         id: tests
         shell: pwsh
         continue-on-error: true
@@ -67,10 +67,10 @@ jobs:
           Invoke-WebRequest https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Windows.zip -OutFile pv.zip
           Expand-Archive pv.zip -DestinationPath pv -Force
           $exe = Get-ChildItem pv -Recurse -Filter pluginval.exe | Select-Object -First 1
-          $p = Start-Process $exe.FullName -ArgumentList '--strictness-level 5','--timeout-ms 180000','"build\Kamehameha_artefacts\Release\VST3\Kamehameha.vst3"' -NoNewWindow -Wait -PassThru -RedirectStandardOutput pluginval.txt -RedirectStandardError pluginval-err.txt
+          $p = Start-Process $exe.FullName -ArgumentList '--strictness-level 7','--timeout-ms 180000','"build\Kamehameha_artefacts\Release\VST3\Kamehameha.vst3"' -NoNewWindow -Wait -PassThru -RedirectStandardOutput pluginval.txt -RedirectStandardError pluginval-err.txt
           $out = (Get-Content pluginval.txt -Raw) + (Get-Content pluginval-err.txt -Raw)
           $tail = (($out -split "`r?`n" | Where-Object { $_ -ne '' }) | Select-Object -Last 60) -join '%0A'
-          Add-Content RAPPORT-TESTS.md "`n## Hôte VST3 (pluginval, niveau 5)`n"
+          Add-Content RAPPORT-TESTS.md "`n## Hôte VST3 (pluginval, niveau 7)`n"
           if ($p.ExitCode -ne 0) { Add-Content RAPPORT-TESTS.md "- [ÉCHEC] voir le journal de compilation"; Write-Output "::error title=pluginval::$tail"; exit 1 }
           Add-Content RAPPORT-TESTS.md "- [OK] chargement, état sauvegardé/rechargé, plusieurs fréquences et tailles de bloc, ouverture de l'interface"
 
@@ -124,8 +124,17 @@ jobs:
             Kamehameha-*.zip
             RAPPORT-TESTS.md
 
+      - name: Fiche de validation (SHA-256 + verdict)
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem installer/windows/output -Filter *.exe | Select-Object -First 1
+          $sha = (Get-FileHash $exe.FullName -Algorithm SHA256).Hash
+          $ok = '${{ steps.tests.outcome }}' -eq 'success' -and '${{ steps.pv.outcome }}' -eq 'success'
+          $verdict = if ($ok) { 'À tester (contrôles automatiques OK ; essais DAW et écoute de Ghislain à faire)' } else { 'Bloqué' }
+          Add-Content RAPPORT-TESTS.md "`n## Fiche de validation`n- Paquet : $($exe.Name)`n- SHA-256 : $sha`n- Commit : ${{ github.sha }}`n- Système : Windows x64, VST3 + autonome, pluginval niveau 7`n- **Verdict : $verdict**"
+
       - name: Publication dans Releases
-        if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
+        if: (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) && steps.tests.outcome == 'success' && steps.pv.outcome == 'success'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ steps.v.outputs.version }}
@@ -180,14 +189,18 @@ jobs:
             exit 1
           fi
 
-      - name: Validation VST3 (pluginval)
+      - name: Validation VST3 + AU (pluginval niveau 7)
+        id: pvm
         continue-on-error: true
         run: |
           curl -sL -o pv.zip https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_macOS.zip
           unzip -qo pv.zip
-          ./pluginval.app/Contents/MacOS/pluginval --strictness-level 5 --timeout-ms 180000 build/Kamehameha_artefacts/Release/VST3/Kamehameha.vst3 > pv.txt 2>&1 \
-            && echo "::notice title=pluginval macOS::OK" \
-            || { echo "::error title=pluginval macOS::$(tail -n 60 pv.txt | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"; exit 1; }
+          ./pluginval.app/Contents/MacOS/pluginval --strictness-level 7 --timeout-ms 180000 build/Kamehameha_artefacts/Release/VST3/Kamehameha.vst3 > pv.txt 2>&1 \
+            && echo "::notice title=pluginval macOS VST3::OK" \
+            || { echo "::error title=pluginval macOS VST3::$(tail -n 60 pv.txt | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"; exit 1; }
+          ./pluginval.app/Contents/MacOS/pluginval --strictness-level 7 --timeout-ms 180000 ~/Library/Audio/Plug-Ins/Components/Kamehameha.component > pva.txt 2>&1 \
+            && echo "::notice title=pluginval macOS AU::OK" \
+            || { echo "::error title=pluginval macOS AU::$(tail -n 60 pva.txt | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"; exit 1; }
 
       - name: Installeur DMG
         run: installer/macos/build_dmg.sh "${{ steps.v.outputs.version }}" build/Kamehameha_artefacts/Release
@@ -198,10 +211,14 @@ jobs:
           path: Kamehameha-macOS-*.dmg
 
       - name: Publication dans Releases
-        if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
+        if: (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) && steps.pvm.outcome == 'success'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ steps.v.outputs.version }}
           prerelease: true
           target_commitish: ${{ github.sha }}
           files: Kamehameha-macOS-*.dmg
+
+      - name: Échec si pluginval macOS a échoué
+        if: steps.pvm.outcome == 'failure'
+        run: exit 1

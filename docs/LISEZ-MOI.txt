@@ -24,7 +24,25 @@ UTILISATION
 
 Le bouton rond en bas à droite change l'apparence : Bleu, Rouge, Manga.
 Paramètres : fenêtre d'analyse, module (M1 granulaire + additif, M2 FM / modal),
-répartition du tirage aléatoire, nettoyage de la bibliothèque.
+répartition du tirage aléatoire, variation des régénérations, nettoyage de la bibliothèque.
+
+RÉGÉNÉRER LE MÊME SON (0.3.0)
+La 1re génération reste fidèle au son déposé. Les suivantes s'en éloignent vraiment :
+Kaméhaméha se souvient des presets déjà tirés pour ce fichier et choisit un résultat
+différent (moteur, enveloppe, filtre, couches, effets) tout en gardant son identité.
+Paramètres > Variation des régénérations : Fidèle / Équilibré / Sauvage.
+
+QUALITÉ SONORE (0.3.0)
+- Le son déposé est nettoyé avant d'être utilisé : coupe-bas 20 Hz, DC retiré, niveau
+  normalisé, fondus de 5 ms. Un son déjà saturé ou très fort ne fait plus « cracher ».
+- Grains doux (fenêtre de Hann, fondus), lecture cubique sans repliement dans l'aigu, FM protégée.
+- Une seule saturation audible (la distorsion du preset, plus douce et suréchantillonnée),
+  compresseur doux, limiteur de sortie à -1 dBTP : pas de clipping, même en montant le MASTER.
+- Filtre résonant avec enveloppe, suivi de vélocité et mouvement lent ; couches cachées
+  (sub, harmoniques, couche désaccordée stéréo, mouvement) ajoutées seulement quand le son en a besoin.
+- Niveau automatique par preset : tous les presets sortent à un volume comparable.
+- Les presets créés avant la 0.3.0 restent jouables ; leur distorsion est réduite de 5 points.
+- Latence déclarée à ton DAW : environ 2,7 ms (compensée automatiquement).
 
 TES PRESETS
 Documents\Room Labs\Kamehameha\presets\kamehameha\  (bouton « Ouvrir le dossier » dans Bibliothèque)

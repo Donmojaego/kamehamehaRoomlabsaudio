@@ -13,6 +13,102 @@ static float num (const juce::var& o, const char* key, float def)
     return def;
 }
 
+namespace
+{
+    struct BQ
+    {
+        double b0 = 1, b1 = 0, b2 = 0, a1 = 0, a2 = 0, z1 = 0, z2 = 0;
+        double run (double x) noexcept { const double y = b0 * x + z1; z1 = b1 * x - a1 * y + z2; z2 = b2 * x - a2 * y; return y; }
+        static BQ lp (double f, double q, double sr)
+        {
+            BQ b; const double w = juce::MathConstants<double>::twoPi * f / sr, al = std::sin (w) / (2 * q), c = std::cos (w), a0 = 1 + al;
+            b.b0 = (1 - c) / 2 / a0; b.b1 = (1 - c) / a0; b.b2 = (1 - c) / 2 / a0; b.a1 = -2 * c / a0; b.a2 = (1 - al) / a0; return b;
+        }
+        static BQ hp (double f, double q, double sr)
+        {
+            BQ b; const double w = juce::MathConstants<double>::twoPi * f / sr, al = std::sin (w) / (2 * q), c = std::cos (w), a0 = 1 + al;
+            b.b0 = (1 + c) / 2 / a0; b.b1 = -(1 + c) / a0; b.b2 = (1 + c) / 2 / a0; b.a1 = -2 * c / a0; b.a2 = (1 - al) / a0; return b;
+        }
+    };
+}
+
+void SampleData::build (const juce::AudioBuffer<float>& raw, double sampleRate)
+{
+    rate = sampleRate > 0 ? sampleRate : 44100.0;
+    length = raw.getNumSamples();
+    for (auto& l : level) l.clear();
+    if (raw.getNumChannels() < 1 || length <= 64) { length = 0; return; }
+
+    std::vector<double> x ((size_t) length);
+    const float* src = raw.getReadPointer (0);
+    double inPk = 0;
+    for (int i = 0; i < length; ++i)
+    {
+        const double v = std::isfinite (src[i]) ? (double) src[i] : 0.0;     // NaN / Inf → 0
+        x[(size_t) i] = v; inPk = juce::jmax (inPk, std::abs (v));
+    }
+    inputPeakDb = (float) juce::Decibels::gainToDecibels (inPk, -120.0);
+
+    // passe-haut 20 Hz (2e ordre) puis retrait du DC résiduel
+    auto hp = BQ::hp (20.0, 0.7071, rate);
+    double mean = 0;
+    for (auto& v : x) { v = hp.run (v); mean += v; }
+    mean /= (double) length;
+    for (auto& v : x) v -= mean;
+
+    // niveau : crête -6 dBFS, sans dépasser -18 dBFS RMS sur les parties tenues, +24 dB au maximum
+    double pk = 0; for (auto v : x) pk = juce::jmax (pk, std::abs (v));
+    if (pk < 1e-7) { length = 0; return; }
+    const int win = juce::jmax (64, (int) (0.05 * rate)), hop = win / 2;
+    std::vector<double> rmsW;
+    for (int s = 0; s + win <= length; s += hop)
+    {
+        double e = 0; for (int i = s; i < s + win; ++i) e += x[(size_t) i] * x[(size_t) i];
+        rmsW.push_back (std::sqrt (e / win));
+    }
+    double rmsSus = 0;
+    if (! rmsW.empty())
+    {
+        const double top = *std::max_element (rmsW.begin(), rmsW.end());
+        std::vector<double> loud; for (auto r : rmsW) if (r > top * 0.1) loud.push_back (r);
+        std::sort (loud.begin(), loud.end());
+        rmsSus = loud.empty() ? top : loud[(size_t) ((loud.size() - 1) * 3 / 4)];
+    }
+    double g = 0.501187 / pk;                                  // -6 dBFS crête
+    if (rmsSus > 1e-7) g = juce::jmin (g, 0.125893 / rmsSus);  // -18 dBFS RMS
+    g = juce::jmin (g, 15.85);                                 // +24 dB max (sons très faibles)
+    appliedGainDb = (float) juce::Decibels::gainToDecibels (g);
+
+    // fondus 5 ms (cosinus) au début et à la fin
+    const int fade = juce::jmin (length / 4, (int) (0.005 * rate));
+    for (int i = 0; i < fade; ++i)
+    {
+        const double w = 0.5 - 0.5 * std::cos (juce::MathConstants<double>::pi * (i + 0.5) / fade);
+        x[(size_t) i] *= w; x[(size_t) (length - 1 - i)] *= w;
+    }
+
+    level[0].resize ((size_t) length);
+    for (int i = 0; i < length; ++i) level[0][(size_t) i] = (float) (x[(size_t) i] * g);
+
+    // niveaux filtrés : Butterworth 6e ordre appliqué aller-retour (phase nulle)
+    static constexpr double qs[3] { 0.5176, 0.7071, 1.9319 };
+    std::vector<double> y (x.size());
+    for (int i = 0; i < length; ++i) y[(size_t) i] = level[0][(size_t) i];
+    for (int k = 1; k < numLevels; ++k)
+    {
+        const double fc = 0.45 * rate / std::pow (2.0, k);
+        for (int pass = 0; pass < 2; ++pass)
+            for (auto q : qs)
+            {
+                auto f = BQ::lp (fc, q, rate);
+                if (pass == 0) for (int i = 0; i < length; ++i) y[(size_t) i] = f.run (y[(size_t) i]);
+                else for (int i = length - 1; i >= 0; --i) y[(size_t) i] = f.run (y[(size_t) i]);
+            }
+        level[(size_t) k].resize ((size_t) length);
+        for (int i = 0; i < length; ++i) level[(size_t) k][(size_t) i] = (float) y[(size_t) i];
+    }
+}
+
 SoundParams SoundParams::fromVar (const juce::var& p)
 {
     SoundParams s;
@@ -56,6 +152,37 @@ SoundParams SoundParams::fromVar (const juce::var& p)
     s.indexDecay = juce::jlimit (0.01f, 10.f, num (p, "indexDecay", 0.5f));
     s.mod2 = num (p, "mod2", 0.f); s.sub = num (p, "sub", 0.f);
 
+    s.grainPan = juce::jlimit (0.f, 1.f, num (p, "grainPan", 0.f));
+    s.reverseProb = juce::jlimit (0.f, 0.5f, num (p, "reverse", 0.f));
+
+    s.res = juce::jlimit (0.5f, 2.4f, num (p, "res", 0.6f));
+    s.fEnv = juce::jlimit (-3.f, 5.f, num (p, "fEnv", 0.f));
+    s.fDecay = juce::jlimit (0.01f, 10.f, num (p, "fDecay", 0.6f));
+    s.fSustain = juce::jlimit (0.f, 1.f, num (p, "fSustain", 0.f));
+    s.fVel = juce::jlimit (0.f, 3.f, num (p, "fVel", 0.f));
+    s.fLfoRate = juce::jlimit (0.f, 12.f, num (p, "fLfoRate", 0.f));
+    s.fLfoDepth = juce::jlimit (0.f, 2.f, num (p, "fLfoDepth", 0.f));
+
+    if (auto* arr = p.getProperty ("hidden", juce::var()).getArray())
+    {
+        size_t k = 0;
+        for (auto& h : *arr)
+        {
+            if (k >= s.hidden.size()) break;
+            const auto role = h.getProperty ("role", "").toString();
+            Hidden o;
+            o.role = role == "sub" ? HiddenRole::sub : role == "harm" ? HiddenRole::harm : role == "pair" ? HiddenRole::pair
+                   : role == "motion" ? HiddenRole::motion : HiddenRole::off;
+            o.level = juce::jlimit (0.f, 0.25f, num (h, "lvl", 0.f));
+            o.ratio = juce::jlimit (0.25f, 4.f, num (h, "r", 1.f));
+            o.detune = juce::jlimit (0.f, 30.f, num (h, "det", 0.f));
+            o.rate = juce::jlimit (0.01f, 8.f, num (h, "rate", 0.3f));
+            o.width = juce::jlimit (0.f, 1.f, num (h, "w", 0.f));
+            if (o.level <= 0.0005f) o.role = HiddenRole::off;
+            s.hidden[k++] = o;
+        }
+    }
+
     s.exciteLen = juce::jlimit (0.001f, 0.2f, num (p, "exciteLen", 0.01f));
     s.exciteTone = juce::jlimit (200.f, 18000.f, num (p, "exciteTone", 4000.f));
     s.bow = juce::jlimit (0.f, 1.f, num (p, "bow", 0.f));
@@ -63,6 +190,14 @@ SoundParams SoundParams::fromVar (const juce::var& p)
     const auto fx = p.getProperty ("fx", juce::var());
     s.fxReverb = num (fx, "reverb", 0.4f); s.fxDelay = num (fx, "delay", 0.2f);
     s.fxDist = num (fx, "dist", 0.f);      s.fxStutter = num (fx, "stutter", 0.f);
+    s.engineVersion = (int) num (p, "engine", 2.f);
+    if (s.engineVersion < 3)
+    {
+        // presets d'avant la 0.3.0 : distorsion des presets réduite de 5 points (demande du 06/12/2026)
+        s.fxDist = juce::jmax (0.f, s.fxDist - 0.05f);
+    }
+    s.fxDist = juce::jlimit (0.f, 1.f, s.fxDist);
+    s.sat = juce::jlimit (0.f, 0.5f, s.sat);
     return s;
 }
 }
