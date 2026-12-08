@@ -58,3 +58,6 @@ Un preset verrouillé (cadenas) n'est jamais archivé. Les archives restent réc
 
 LICENCE
 Paramètres > Licence : activation en ligne ou hors ligne (fichier), jusqu'à 3 ordinateurs.
+
+Licence d'utilisation complète : LICENCE.txt (logiciel propriétaire, sons créés libres d'utilisation,
+copie et réimplémentation interdites). © 2026 Room Labs Audio — tous droits réservés.

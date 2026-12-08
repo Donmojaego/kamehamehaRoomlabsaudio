@@ -28,7 +28,9 @@ AppName=Kaméhaméha
 AppVersion={#AppVersion}
 AppVerName=Kaméhaméha {#AppVersion} (VST3 instrument)
 AppPublisher=Room Labs Audio
-AppPublisherURL=https://7throomacademy.fr
+AppPublisherURL=https://roomlabsaudio.com/
+; Licence d'utilisation : page « J'accepte » obligatoire avant l'installation
+LicenseFile=..\..\docs\LICENCE.txt
 AppCopyright=© 2026 Room Labs Audio
 ; Le plugin doit aller dans Program Files\Common Files\VST3 : droits administrateur demandés (fenêtre « Oui » de Windows)
 PrivilegesRequired=admin
@@ -77,6 +79,7 @@ Source: "{#BuildDir}\VST3\Kamehameha.vst3\*"; DestDir: "{commoncf64}\VST3\Kameha
 Source: "{#BuildDir}\Standalone\Kamehameha.exe"; DestDir: "{app}"; Components: standalone; Flags: ignoreversion
 Source: "Kamehameha.ico"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\..\docs\LISEZ-MOI.txt"; DestDir: "{app}\Documentation"; Flags: ignoreversion
+Source: "..\..\docs\LICENCE.txt"; DestDir: "{app}\Documentation"; Flags: ignoreversion
 
 [InstallDelete]
 ; 2) anciennes copies au mauvais endroit (installation « pour moi seulement » de la 0.1.1)
@@ -90,6 +93,7 @@ Name: "{group}\Kaméhaméha (application autonome)"; Filename: "{app}\Kamehameha
 Name: "{group}\Mes presets Kaméhaméha"; Filename: "{userdocs}\Room Labs\Kamehameha\presets\kamehameha"
 Name: "{group}\Dossier du plugin VST3"; Filename: "{commoncf64}\VST3"
 Name: "{group}\Mode d'emploi"; Filename: "{app}\Documentation\LISEZ-MOI.txt"
+Name: "{group}\Licence d'utilisation"; Filename: "{app}\Documentation\LICENCE.txt"
 Name: "{group}\Désinstaller Kaméhaméha"; Filename: "{uninstallexe}"
 
 [Run]

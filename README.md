@@ -16,4 +16,10 @@ Compilation : GitHub Actions (`.github/workflows/build.yml`) produit l'installeu
 
 Identifiants figés : fabricant `Rmlb`, plugin `Kmhm`, paramètres `reverb`, `delay`, `dist`, `stutter`, `master`.
 
-Room Labs Audio © 2026
+## Licence
+
+Logiciel commercial propriétaire, **pas open source** : voir [LICENSE.md](LICENSE.md) (français, version anglaise incluse).
+Les sons créés avec Kaméhaméha sont libres d'utilisation pour leurs auteurs. Le code, l'interface, les presets et le
+« Système Kaméhaméha » sont protégés ; toute copie ou réimplémentation expose à des poursuites.
+
+Room Labs Audio © 2026 — Ghislain Paluku Bwamandege (DonMoja). Tous droits réservés.

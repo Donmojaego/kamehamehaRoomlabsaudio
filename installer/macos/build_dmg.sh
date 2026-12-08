@@ -12,6 +12,7 @@ cp -R "$REL/VST3/Kamehameha.vst3" "$PKGROOT/Library/Audio/Plug-Ins/VST3/"
 cp -R "$REL/AU/Kamehameha.component" "$PKGROOT/Library/Audio/Plug-Ins/Components/"
 cp -R "$REL/Standalone/Kamehameha.app" "$PKGROOT/Applications/"
 cp "$ROOT/docs/LISEZ-MOI.txt" "$DOC/"
+cp "$ROOT/docs/LICENCE.txt" "$DOC/"
 
 # signature « ad hoc » (obligatoire sur Apple Silicon ; pas de compte Apple Developer)
 for b in "$PKGROOT/Library/Audio/Plug-Ins/VST3/Kamehameha.vst3" "$PKGROOT/Library/Audio/Plug-Ins/Components/Kamehameha.component" "$PKGROOT/Applications/Kamehameha.app"; do
@@ -34,6 +35,7 @@ cat > "$WORK/distribution.xml" <<XML
 XML
 productbuild --distribution "$WORK/distribution.xml" --package-path "$WORK" "$WORK/dmg/Installer Kamehameha.pkg"
 cp "$ROOT/docs/LISEZ-MOI.txt" "$WORK/dmg/"
+cp "$ROOT/docs/LICENCE.txt" "$WORK/dmg/"
 
 OUT="$ROOT/Kamehameha-macOS-${VERSION}.dmg"
 rm -f "$OUT"
