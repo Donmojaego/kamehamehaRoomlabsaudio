@@ -1,5 +1,7 @@
 // Fabrique des presets de test avec l'analyse réelle de l'interface, pour l'outil de rendu C++.
-const fs=require('fs'),path=require('path');const {analyze,generate,generateNext,cleanSrc,pickWindow}=require('./analyse.js');
+const fs=require('fs'),path=require('path');// sources de test reproductibles (le bruit de « pluie » ne change plus d'une compilation à l'autre)
+{let z=0x1234abcd;Math.random=()=>{z^=z<<13;z^=z>>>17;z^=z<<5;return (z>>>0)/4294967296}}
+const {analyze,generate,generateNext,cleanSrc,pickWindow}=require('./analyse.js');
 const sr=44100,out=path.join(__dirname,'fixtures');fs.mkdirSync(out,{recursive:true});
 function mk(len,fn){const n=Math.floor(len*sr),x=new Float32Array(n);for(let i=0;i<n;i++)x[i]=fn(i/sr);return x}
 let lp=0,drop=0,dt=0,ph=0,lp2=0;
