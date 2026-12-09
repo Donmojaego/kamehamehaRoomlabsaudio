@@ -26,6 +26,33 @@ private:
     double boxSum = 0; float gain = 1.f, relCoef = 0.999f;
 };
 
+// Emplacements d'effets du preset (0.4.0) : chorus, flanger, doubleur (même hauteur, sans désaccord), petite réverb.
+// Chaque emplacement a son dosage lissé ; changer d'effet passe par un fondu (aucun clic).
+struct SlotConfig { int type = 0; bool on = false; float mix = 0.f, p1 = 0.5f, p2 = 0.5f; };
+class FxSlots
+{
+public:
+    void prepare (double sampleRate, int maxBlock);
+    void reset();
+    void process (float* L, float* R, int n, const std::array<SlotConfig, 3>& cfg) noexcept;
+private:
+    struct Slot
+    {
+        int cur = 0; float gate = 0.f, mix = 0.f, p1 = 0.5f, p2 = 0.5f;
+        std::vector<float> bl, br; int w = 0; double lfo = 0; float fbL = 0, fbR = 0;
+        juce::dsp::Reverb room;
+    };
+    std::array<Slot, 3> slots;
+    double sr = 44100; int maxDelay = 4096;
+    juce::AudioBuffer<float> tmp;
+    static inline float tap (const std::vector<float>& b, int w, double d) noexcept
+    {
+        const int N = (int) b.size(); double r = w - d; while (r < 0) r += N;
+        const int i = (int) r; const float f = (float) (r - i);
+        return b[(size_t) (i % N)] + f * (b[(size_t) ((i + 1) % N)] - b[(size_t) (i % N)]);
+    }
+};
+
 // Habillage : couleur + distorsion (une seule saturation audible, suréchantillonnée ×2) → stutter à rampes
 // → delay « rideau » + reverb → compresseur doux → MASTER → limiteur true peak -1 dBTP.
 class FxChain
@@ -37,6 +64,7 @@ public:
     void process (const float* mid, const float* side, juce::AudioBuffer<float>& out, int numSamples,
                   float reverb, float delay, float dist, float colour, float stutter, float masterGain,
                   double bpm, double ppqAtStart, bool playing);
+    std::array<SlotConfig, 3> slotCfg {};      // emplacements du preset en cours (écrits par le moteur)
     int getLatencySamples() const noexcept { return latency; }
 
 private:
@@ -50,6 +78,8 @@ private:
     std::vector<float> sideDelay; int sdPos = 0, osLat = 0;
     juce::dsp::Compressor<float> comp;
     TruePeakLimiter limiter;
+    FxSlots fxSlots;
+    std::vector<float> dOutL, dOutR;
     double stutPhase = 0;
     int latency = 0;
 };

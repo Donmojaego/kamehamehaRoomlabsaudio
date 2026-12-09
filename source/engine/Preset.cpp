@@ -112,8 +112,9 @@ void SampleData::build (const juce::AudioBuffer<float>& raw, double sampleRate)
 SoundParams SoundParams::fromVar (const juce::var& p)
 {
     SoundParams s;
-    s.module = (int) num (p, "generator_module", 1.f) == 2 ? 2 : 1;
-    s.sampleMode = p.getProperty ("mode", "synth").toString() == "sample";
+    const int gm = (int) num (p, "generator_module", 1.f);
+    s.module = gm == 3 && p.getProperty ("hyb", juce::var()).isObject() ? 3 : gm == 2 ? 2 : 1;
+    s.sampleMode = s.module != 3 && p.getProperty ("mode", "synth").toString() == "sample";
     s.algo = p.getProperty ("algo", "").toString();
     if (s.module == 2 && s.algo != "fm" && s.algo != "modal") s.algo = "fm";
 
@@ -180,6 +181,79 @@ SoundParams SoundParams::fromVar (const juce::var& p)
             o.width = juce::jlimit (0.f, 1.f, num (h, "w", 0.f));
             if (o.level <= 0.0005f) o.role = HiddenRole::off;
             s.hidden[k++] = o;
+        }
+    }
+
+    if (auto* hp = p.getProperty ("hyb", juce::var()).getDynamicObject())
+    {
+        const juce::var hv (hp);
+        auto waveOf = [] (const juce::var& v, int def)
+        {
+            if (v.isString()) return v.toString() == "partials" ? (int) wPartials : def;
+            return (int) v == (int) wPartials ? (int) wPartials : juce::jlimit (0, (int) numBuiltinWaves - 1, (int) v);
+        };
+        auto osc = [&] (const juce::var& o, HybOsc& d, bool defOn)
+        {
+            if (! o.isObject()) { d.on = false; return; }
+            d.on = (bool) o.getProperty ("on", defOn);
+            d.wave = waveOf (o.getProperty ("w", 0), 0); d.wave2 = waveOf (o.getProperty ("w2", d.wave), d.wave);
+            d.morph = juce::jlimit (0.f, 1.f, num (o, "m", 0.f));
+            d.oct = juce::jlimit (-3, 3, (int) num (o, "oct", 0.f));
+            d.fine = juce::jlimit (-50.f, 50.f, num (o, "fine", 0.f));
+            d.ratio = juce::jlimit (0.25f, 12.f, num (o, "ratio", 1.f));
+            d.level = d.on ? juce::jlimit (0.f, 1.5f, num (o, "lvl", 0.f)) : 0.f;
+            d.pm = d.on ? juce::jlimit (0.f, 12.f, num (o, "pm", 0.f)) : 0.f;
+        };
+        osc (hv.getProperty ("a", {}), s.hyb.a, true);
+        osc (hv.getProperty ("b", {}), s.hyb.b, false);
+        osc (hv.getProperty ("sub", {}), s.hyb.sub, false);
+        if (s.hyb.sub.oct == 0 && ! hv.getProperty ("sub", {}).hasProperty ("oct")) s.hyb.sub.oct = -1;
+        if (auto* xa = hv.getProperty ("x", {}).getArray())
+        {
+            size_t k = 0;
+            for (auto& xo : *xa)
+            {
+                if (k >= s.hyb.x.size()) break;
+                auto& x = s.hyb.x[k++];
+                const auto r = xo.getProperty ("role", "").toString();
+                x.role = r == "octave" ? XRole::octave : r == "attack" ? XRole::attack : r == "mod" ? XRole::mod : r == "air" ? XRole::air : XRole::off;
+                x.on = (bool) xo.getProperty ("on", true);
+                x.wave = waveOf (xo.getProperty ("w", 0), 0);
+                x.oct = juce::jlimit (-3, 3, (int) num (xo, "oct", 0.f));
+                x.ratio = juce::jlimit (0.25f, 12.f, num (xo, "ratio", 1.f));
+                x.fine = juce::jlimit (-50.f, 50.f, num (xo, "fine", 0.f));
+                x.level = juce::jlimit (0.f, 1.f, num (xo, "lvl", 0.f));
+                x.pm = juce::jlimit (0.f, 8.f, num (xo, "pm", 0.f));
+                x.decay = juce::jlimit (0.003f, 1.f, num (xo, "dec", 0.08f));
+            }
+        }
+        const auto me = hv.getProperty ("menv", {});
+        s.hyb.mA = juce::jlimit (0.0005f, 5.f, num (me, "a", 0.001f)); s.hyb.mD = juce::jlimit (0.005f, 10.f, num (me, "d", 0.3f));
+        s.hyb.mS = juce::jlimit (0.f, 1.f, num (me, "s", 0.2f));       s.hyb.mR = juce::jlimit (0.01f, 10.f, num (me, "r", 0.3f));
+        s.hyb.morphEnv = juce::jlimit (-1.f, 1.f, num (hv, "morphEnv", 0.f));
+        const auto pi = hv.getProperty ("pitch", {});
+        s.hyb.pitchAmt = juce::jlimit (-24.f, 24.f, num (pi, "amt", 0.f)); s.hyb.pitchTime = juce::jlimit (0.003f, 2.f, num (pi, "t", 0.05f));
+        const auto lf = hv.getProperty ("lfo", {});
+        s.hyb.lfoRate = juce::jlimit (0.f, 12.f, num (lf, "rate", 0.f)); s.hyb.lfoVib = juce::jlimit (0.f, 40.f, num (lf, "vib", 0.f));
+        s.hyb.lfoMorph = juce::jlimit (0.f, 1.f, num (lf, "morph", 0.f));
+        const auto un = hv.getProperty ("uni", {});
+        s.hyb.uniVoices = juce::jlimit (1, 5, (int) num (un, "n", 1.f)) | 1;
+        s.hyb.uniDetune = juce::jlimit (0.f, 40.f, num (un, "det", 0.f)); s.hyb.uniWidth = juce::jlimit (0.f, 1.f, num (un, "w", 0.f));
+        s.hyb.usesPartials = s.hyb.a.wave == wPartials || s.hyb.a.wave2 == wPartials || s.hyb.b.wave == wPartials;
+    }
+    if (auto* sa = p.getProperty ("slots", juce::var()).getArray())
+    {
+        size_t k = 0;
+        for (auto& so : *sa)
+        {
+            if (k >= s.slots.size()) break;
+            auto& d = s.slots[k++];
+            const auto t = so.getProperty ("t", "").toString();
+            d.type = t == "chorus" ? 1 : t == "flanger" ? 2 : t == "doubler" ? 3 : t == "room" ? 4 : 0;
+            d.on = d.type != 0 && (bool) so.getProperty ("on", true);
+            d.mix = juce::jlimit (0.f, 1.f, num (so, "mix", 0.3f));
+            d.p1 = juce::jlimit (0.f, 1.f, num (so, "p1", 0.5f));
+            d.p2 = juce::jlimit (0.f, 1.f, num (so, "p2", 0.5f));
         }
     }
 

@@ -3,6 +3,7 @@
 #include <juce_audio_basics/juce_audio_basics.h>
 #include <vector>
 #include <array>
+#include "Hybrid.h"
 
 namespace kmh
 {
@@ -44,6 +45,11 @@ struct SoundParams
     float exciteLen = 0.01f, exciteTone = 4000.f, bow = 0.f;
     // oscillateurs cachés
     std::array<Hidden, 4> hidden {};
+    // Module 3 : moteur hybride wavetable + modulation de phase (0.4.0)
+    HybParams hyb;
+    // emplacements d'effets du preset (0 à 3, dans l'ordre) : chorus, flanger, doubleur, petite réverb
+    struct FxSlot { int type = 0; bool on = false; float mix = 0.3f, p1 = 0.5f, p2 = 0.5f; };
+    std::array<FxSlot, 3> slots {};
     // effets suggérés par le preset
     float fxReverb = 0.4f, fxDelay = 0.2f, fxDist = 0.f, fxStutter = 0.f;
 

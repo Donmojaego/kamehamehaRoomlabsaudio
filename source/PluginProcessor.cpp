@@ -78,12 +78,16 @@ bool KamehamehaProcessor::loadPreset (const juce::var& preset, bool applyFx)
     auto prog = std::make_shared<kmh::Program>();
     auto params = preset.getProperty ("params", juce::var());
     prog->params = kmh::SoundParams::fromVar (params);
-    prog->params.module = (int) preset.getProperty ("generator_module", prog->params.module) == 2 ? 2 : 1;
-    prog->params.sampleMode = preset.getProperty ("mode", params.getProperty ("mode", "synth")).toString() == "sample";
+    {
+        const int gm = (int) preset.getProperty ("generator_module", prog->params.module);
+        prog->params.module = gm == 3 && params.getProperty ("hyb", juce::var()).isObject() ? 3 : gm == 2 ? 2 : 1;
+    }
+    prog->params.sampleMode = prog->params.module != 3 && preset.getProperty ("mode", params.getProperty ("mode", "synth")).toString() == "sample";
     const auto hash = preset.getProperty ("sample_ref", juce::var()).getProperty ("hash", "").toString();
     if (hash.isNotEmpty()) library.loadSample (hash, prog->sample, prog->sampleRate);
     if (prog->hasSample()) prog->prepareSample();            // nettoyage + normalisation + niveaux filtrés (le moteur ne lit jamais le brut)
     if (prog->params.sampleMode && ! prog->clean.ok()) prog->params.sampleMode = false;   // orphelin : rejoué en synthèse
+    prog->prepareTables();
     kmh::Engine::calibrate (*prog);                            // niveau cohérent d'un preset à l'autre
 
     graveyard.push_back (engine.getProgram());

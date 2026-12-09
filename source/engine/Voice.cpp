@@ -110,8 +110,9 @@ void Voice::setupHidden()
              ? (float) std::exp (-1.0 / (juce::jmax (0.05, (double) p.decay) / 2.0 * sr)) : 1.f;
 }
 
-void Voice::start (int n, float vel, const SoundParams& params, const SampleData* smp, double sampleRate, juce::uint32 seed)
+void Voice::start (int n, float vel, const SoundParams& params, const SampleData* smp, double sampleRate, juce::uint32 seed, const WaveTable* partials)
 {
+    preview = false;
     p = params; sample = (smp != nullptr && smp->ok()) ? smp : nullptr;
     sr = sampleRate; note = n; velocity = vel; rng = seed | 1u;
     freq = 440.0 * std::pow (2.0, (n - 69) / 12.0);
@@ -126,6 +127,16 @@ void Voice::start (int n, float vel, const SoundParams& params, const SampleData
     fComp = 1.0 / (1.0 + juce::jmax (0.0, (double) p.res - 0.7) * 0.45);     // résonance auto-limitée
     updateFilter (0);
 
+    hybrid = p.module == 3;
+    if (hybrid)
+    {
+        // Module 3 : la voix principale suit la note MIDI (la4 = 440 Hz), les couches cachées sont celles du moteur hybride
+        hyb.start (p.hyb, partials, freq, sr, vel, seed ^ 0x9e3779b9u);
+        numHid = 0; mainScale = 1.f;
+        autoStopAt = p.isPercussive() ? p.attack + p.decay * 6.0 + 1.0 : 1e9;
+        relTime = p.release;
+        return;
+    }
     setupHidden();
 
     if (p.module == 2)
@@ -190,6 +201,7 @@ void Voice::release (bool fast)
     envTarget = 0;
     envCoef = std::exp (-1.0 / (juce::jmax (0.002, relTime / 4.0) * sr));
     fEnvAtRelease = fEnvVal; relStart = t;
+    if (hybrid) hyb.release (relTime);
     if (granular) grainEndAt = t + relTime * 1.2;
 }
 
@@ -239,7 +251,7 @@ void Voice::render (float* outMid, float* outSide, int numSamples, double blockS
     const auto& S = sine();
     const double dt = 1.0 / sr;
     const int srcLen = sample != nullptr ? sample->length : 0;
-    const bool m2 = p.module == 2, fm = m2 && p.algo == "fm", modal = m2 && p.algo == "modal";
+    const bool m2 = p.module >= 2, fm = p.module == 2 && p.algo == "fm", modal = p.module == 2 && p.algo == "modal";
     const double attackCoefSus = std::exp (-1.0 / (juce::jmax (0.005, p.decay / 3.0) * sr));
     const double endFade = 0.01 * sr;                     // 10 ms avant la fin du sample
     const float* smpLevel = (modal && p.sampleMode && sample != nullptr) ? sample->forRate (smpRate) : nullptr;
@@ -295,6 +307,7 @@ void Voice::render (float* outMid, float* outSide, int numSamples, double blockS
                 g.pos += g.rev ? -g.rate : g.rate; ++g.age;
             }
         }
+        if (hybrid) { float hm = 0, hs = 0; hyb.process (t, gt, hm, hs); s += hm; sd += hs; }
         if (fm)
         {
             const double idx = t < p.attack ? 1.0 : p.indexSustain + (1.0 - p.indexSustain) * std::exp (-(t - p.attack) / p.indexDecay);

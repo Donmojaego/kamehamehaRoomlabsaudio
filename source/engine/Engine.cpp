@@ -2,6 +2,22 @@
 
 namespace kmh
 {
+void Program::prepareTables()
+{
+    partialsTable.reset();
+    if (params.module != 3 || ! params.hyb.usesPartials) return;
+    // seuls les partiels harmoniques (rapport entier) entrent dans une table périodique
+    std::vector<float> amps (64, 0.f);
+    for (auto& q : params.partials)
+    {
+        const int h = (int) std::lround (q.r);
+        if (h >= 1 && h <= 64 && std::abs (q.r - (float) h) < 0.06f) amps[(size_t) (h - 1)] += q.a;
+    }
+    if (amps[0] <= 0.f) amps[0] = 1.f;                         // la fondamentale reste présente (justesse)
+    auto t = std::make_shared<WaveTable>(); t->buildFromHarmonics (amps);
+    partialsTable = std::move (t);
+}
+
 void Engine::calibrate (Program& prog)
 {
     // trois notes (do3, do4, do5) : le niveau d'un preset ne dépend pas d'une seule hauteur
@@ -10,7 +26,7 @@ void Engine::calibrate (Program& prog)
     for (int note : { 48, 60, 72 })
     {
         Voice v;
-        v.start (note, 0.8f, prog.params, prog.clean.ok() ? &prog.clean : nullptr, rate, 0x51ed2701u + (juce::uint32) note);
+        v.start (note, 0.8f, prog.params, prog.clean.ok() ? &prog.clean : nullptr, rate, 0x51ed2701u + (juce::uint32) note, prog.partialsTable.get());
         std::vector<float> mid ((size_t) total, 0.f), side ((size_t) total, 0.f);
         for (int pos = 0; pos < total; pos += block)
             v.render (mid.data() + pos, side.data() + pos, juce::jmin (block, total - pos), pos / rate);
@@ -68,7 +84,7 @@ void Engine::noteOn (int note, float vel)
     }
     seed = seed * 1664525u + 1013904223u;
     const auto& P = *playing;
-    target->start (note, vel, P.params, P.clean.ok() ? &P.clean : nullptr, sr, seed);
+    target->start (note, vel, P.params, P.clean.ok() ? &P.clean : nullptr, sr, seed, P.partialsTable.get());
     target->order = ++counter;
     heldBySustain[(size_t) note] = false;
     notesPlayed.fetch_add (1);
@@ -131,6 +147,12 @@ void Engine::render (juce::AudioBuffer<float>& out, const juce::MidiBuffer& midi
     for (int i = 0; i < numSamples; ++i) { const float g = sTrim.getNextValue(); mono[(size_t) i] *= g; side[(size_t) i] *= g; }
     // couleur du preset (ancienne saturation par voix) : fusionnée dans l'unique étage de saturation du bus
     const float colour = playing != nullptr ? playing->params.sat : 0.f;
+    for (size_t k = 0; k < fx.slotCfg.size(); ++k)
+    {
+        auto& c = fx.slotCfg[k];
+        if (playing != nullptr) { const auto& sl = playing->params.slots[k]; c.type = sl.type; c.on = sl.on; c.mix = sl.mix; c.p1 = sl.p1; c.p2 = sl.p2; }
+        else c.on = false;
+    }
     fx.process (mono.data(), side.data(), out, numSamples, reverb, delay, dist, colour, stutter, master, bpm, ppq, isPlaying);
 
     // niveaux par note pour l'interface (orbe, touches)

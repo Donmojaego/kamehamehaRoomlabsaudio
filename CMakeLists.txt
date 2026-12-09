@@ -30,6 +30,7 @@ endif()
 set(KMH_CORE_SOURCES
     source/engine/Preset.cpp
     source/engine/Voice.cpp
+    source/engine/Hybrid.cpp
     source/engine/Engine.cpp
     source/engine/FxChain.cpp
     source/library/Library.cpp

@@ -14,6 +14,8 @@ struct Program
     juce::AudioBuffer<float> sample;   // sample d'origine conservé tel quel (vide si synthèse pure ou sample absent)
     double sampleRate = 44100;
     SampleData clean;                  // version nettoyée / normalisée / filtrée, la seule lue par le moteur
+    std::shared_ptr<WaveTable> partialsTable;   // forme d'onde tirée des partiels du son déposé (Module 3)
+    void prepareTables();
     float trim = 1.f;                  // gain automatique du preset (niveaux cohérents d'un preset à l'autre)
     float measured = 0.f;              // niveau mesuré avant correction (rapport de tests)
     bool hasSample() const { return sample.getNumSamples() > 64; }

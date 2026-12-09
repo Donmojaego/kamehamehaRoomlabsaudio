@@ -1,7 +1,7 @@
 // Fabrique des presets de test avec l'analyse réelle de l'interface, pour l'outil de rendu C++.
 const fs=require('fs'),path=require('path');// sources de test reproductibles (le bruit de « pluie » ne change plus d'une compilation à l'autre)
 {let z=0x1234abcd;Math.random=()=>{z^=z<<13;z^=z>>>17;z^=z<<5;return (z>>>0)/4294967296}}
-const {analyze,generate,generateNext,cleanSrc,pickWindow}=require('./analyse.js');
+const {analyze,generate,generateNext,generate3,cleanSrc,pickWindow,RECIPES,FAMILIES}=require('./analyse.js');
 const sr=44100,out=path.join(__dirname,'fixtures');fs.mkdirSync(out,{recursive:true});
 function mk(len,fn){const n=Math.floor(len*sr),x=new Float32Array(n);for(let i=0;i<n;i++)x[i]=fn(i/sr);return x}
 let lp=0,drop=0,dt=0,ph=0,lp2=0;
@@ -25,6 +25,12 @@ for(const[name,raw]of Object.entries(src))for(const mod of['m1','m2'])for(const 
   fs.writeFileSync(path.join(out,id+'.json'),JSON.stringify(preset));
   fs.writeFileSync(path.join(out,id+'.f32'),Buffer.from(win.buffer,win.byteOffset,win.byteLength));
   list.push(`${id}\t${params.generator_module}\t${params.algo||'-'}\t${params.mode}\t${params.timbre}\t${(params.hidden||[]).map(h=>h.role).join('+')||'-'}`);n++}}
+// 0.4.0 : chaque recette du moteur hybride (Module 3), analysée sur la sonnette (forme « son déposé »)
+{const x=cleanSrc(src.sonnette,sr),f=analyze(x,sr,'energie');let k=0;
+ for(const fam of FAMILIES)for(const rec of RECIPES[fam]){const p=generate3(f,5150+k*31,{family:fam,recipe:rec.id});k++;
+  const id='m3_'+rec.id;
+  fs.writeFileSync(path.join(out,id+'.json'),JSON.stringify({name:'M3_'+rec.id,source:'sonnette.wav',tags:[],mode:'synth',generator_module:3,sample_ref:{name:'sonnette.wav',hash:f.hash},params:p}));
+  list.push(`${id}\t3\thyb\tsynth\t${p.timbre}\t${(p.slots||[]).map(s=>s.t).join('+')||'-'}`);n++}}
 // FM extrême dans l'aigu (anti-repliement) et distorsion au maximum autorisé des presets
 {const x=cleanSrc(src.sonnette,sr),f=analyze(x,sr,'energie');const p=generate(f,'synth',4242,'m2',60);p.algo='fm';p.module_tag='fm';p.modRatio=5;p.index=20;p.indexSustain=1;p.mod2=7;p.fx.dist=0.15;p.sat=0.2;
  const w=pickWindow(x,sr,'energie'),win=x.slice(w.start,w.start+w.len);

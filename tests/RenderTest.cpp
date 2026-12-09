@@ -129,6 +129,21 @@ juce::var loadFixture (KamehamehaProcessor& proc, const juce::File& f)
     return saved;
 }
 juce::String operator""_u (const char* t, size_t n) { return juce::String::fromUTF8 (t, (int) n); }   // libellés accentués
+// fréquence exacte du pic le plus fort autour d'une fréquence attendue (FFT 32768 + interpolation parabolique)
+double peakNear (const juce::AudioBuffer<float>& b, int start, double sr, double target)
+{
+    const int order = 15, N = 1 << order; juce::dsp::FFT fft (order);
+    std::vector<float> w ((size_t) N * 2, 0.f);
+    for (int i = 0; i < N && start + i < b.getNumSamples(); ++i)
+        w[(size_t) i] = (b.getSample (0, start + i) + b.getSample (1, start + i)) * (0.5f - 0.5f * std::cos (juce::MathConstants<float>::twoPi * i / (N - 1)));
+    fft.performFrequencyOnlyForwardTransform (w.data());
+    const double bin = sr / N;
+    int lo = (int) (target * 0.97 / bin), hi = (int) (target * 1.03 / bin) + 1, k = lo;
+    for (int i = lo; i <= hi; ++i) if (w[(size_t) i] > w[(size_t) k]) k = i;
+    const double a = std::log (w[(size_t) k - 1] + 1e-12), c = std::log (w[(size_t) k] + 1e-12), d = std::log (w[(size_t) k + 1] + 1e-12);
+    const double off = 0.5 * (a - d) / (a - 2 * c + d);
+    return (k + off) * bin;
+}
 juce::String db (float g) { return juce::String (juce::Decibels::gainToDecibels (g, -120.f), 1); }
 }
 
@@ -397,6 +412,42 @@ int main (int argc, char** argv)
         juce::AudioBuffer<float> held (r.getArrayOfWritePointers(), 2, (int) (0.2 * sr), (int) (0.9 * sr));
         const float ci = clickIndex (held);
         check (ci < 8.f, "grains (fenêtre de Hann, lecture inversée incluse) sur un sinus pur : indice de clic "_u + juce::String (ci, 1) + " (< 8)"_u);
+    }
+
+    // ---------- 7c) Module 3 : justesse (do ré mi fa sol la si do sur 3 octaves, la4 = 440 Hz)
+    md << "\n## 7c. Moteur hybride (Module 3) : justesse\n";
+    {
+        auto m3 = fixtures.findChildFiles (juce::File::findFiles, false, "m3_*.json"); m3.sort();
+        double worst = 0; juce::String worstName; int notes = 0;
+        for (auto& f : m3)
+        {
+            KamehamehaProcessor proc; prep (proc, sr, 512);
+            auto pr = juce::JSON::parse (f);
+            auto* fxo = pr.getProperty ("params", {}).getProperty ("fx", {}).getDynamicObject();
+            fxo->setProperty ("reverb", 0); fxo->setProperty ("delay", 0); fxo->setProperty ("stutter", 0); fxo->setProperty ("dist", 0);
+            pr.getProperty ("params", {}).getDynamicObject()->setProperty ("slots", juce::var (juce::Array<juce::var>()));
+            // unisson coupé pour la mesure : on vérifie la voix centrale (les voix latérales sont désaccordées exprès, symétriquement)
+            if (auto* u = pr.getProperty ("params", {}).getProperty ("hyb", {}).getProperty ("uni", {}).getDynamicObject()) u->setProperty ("n", 1);
+            proc.loadPreset (proc.library.save (pr, nullptr, 44100), true);
+            for (int n : { 48, 50, 52, 53, 55, 57, 59, 60, 62, 64, 65, 67, 69, 71, 72, 74, 76, 77, 79, 81, 83, 84 })
+            {
+                double cpu = 0; auto r = play (proc, { { n } }, 1.1, 0.05, sr, 512, cpu, 100);
+                const double want = 440.0 * std::pow (2.0, (n - 69) / 12.0);
+                const double got = peakNear (r, (int) (0.35 * sr), sr, want);
+                if (wavDir != juce::File() && n == 60)
+                {
+                    juce::WavAudioFormat wav;
+                    std::unique_ptr<juce::OutputStream> os (wavDir.getChildFile ("tune_" + f.getFileNameWithoutExtension() + ".wav").createOutputStream().release());
+                    if (os) if (auto w = wav.createWriterFor (os, juce::AudioFormatWriterOptions{}.withSampleRate (sr).withNumChannels (2).withBitsPerSample (24)))
+                        w->writeFromAudioSampleBuffer (r, 0, r.getNumSamples());
+                }
+                const double c = 1200.0 * std::log2 (got / want);
+                if (std::abs (c) > std::abs (worst)) { worst = c; worstName = f.getFileNameWithoutExtension() + " note " + juce::String (n); }
+                if (std::abs (c) > 3.0) md << "  - " << f.getFileNameWithoutExtension() << " note " << n << " : " << juce::String (c, 1) << " cents (pic trouvé " << juce::String (got, 1) << " Hz)\n";
+                ++notes;
+            }
+        }
+        check (std::abs (worst) < 3.0, juce::String (m3.size()) + " recettes × 22 notes ("_u + juce::String (notes) + " mesures) : fondamentale au plus à "_u + juce::String (worst, 2) + " cent de la note MIDI ("_u + worstName + ")"_u);
     }
 
     // ---------- 8) bibliothèque : ID uniques, noms sans écrasement, verrou, archive, orphelin, état du projet

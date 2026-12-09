@@ -7,7 +7,7 @@ namespace
 {
     // champs gardés dans index.json ; le reste (params, source_features) vit dans kmh_XXXX.json
     const char* indexKeys[] = { "id", "name", "date", "source", "tags", "usage_count", "last_used", "locked", "archived",
-                                "mode", "generator_module", "sample_ref", "timbre", "algo", "src", "fp" };
+                                "mode", "generator_module", "sample_ref", "timbre", "algo", "src", "fp", "family", "recipe" };
 
     juce::String safeHash (const juce::String& h) { return h.retainCharacters ("0123456789abcdefABCDEF").substring (0, 16); }
 }
@@ -148,7 +148,8 @@ juce::var Library::save (juce::var preset, const juce::AudioBuffer<float>* sampl
     const auto prm = p->getProperty ("params");
     p->setProperty ("timbre", prm.getProperty ("timbre", ""));
     p->setProperty ("algo", prm.getProperty ("algo", ""));
-    if (prm.hasProperty ("fp")) p->setProperty ("fp", prm.getProperty ("fp", juce::var()));   // empreinte : régénérations différentes
+    if (prm.hasProperty ("fp")) p->setProperty ("fp", prm.getProperty ("fp", juce::var()));
+    if (prm.hasProperty ("family")) { p->setProperty ("family", prm.getProperty ("family", "")); p->setProperty ("recipe", prm.getProperty ("recipe", "")); }   // empreinte : régénérations différentes
 
     // sample source (fenêtre analysée) : samples/<hash>.wav
     const auto hash = safeHash (p->getProperty ("sample_ref").getProperty ("hash", "").toString());

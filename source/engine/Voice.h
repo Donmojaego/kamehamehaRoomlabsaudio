@@ -10,7 +10,8 @@ namespace kmh
 class Voice
 {
 public:
-    void start (int note, float velocity, const SoundParams& params, const SampleData* sample, double sampleRate, juce::uint32 seed);
+    void start (int note, float velocity, const SoundParams& params, const SampleData* sample, double sampleRate, juce::uint32 seed,
+                const WaveTable* partials = nullptr);
     void release (bool fast);
     void render (float* mid, float* side, int numSamples, double blockStartTime);   // ajoute (mix)
     bool isActive() const noexcept   { return active; }
@@ -65,5 +66,9 @@ private:
     float vGain = 1.f;
     double dcX[2] {}, dcY[2] {}, dcR = 0.999;        // bloqueur de DC (10 Hz) sur mid et side
     double autoStopAt = 1e9;
+    // Module 3 : moteur hybride
+    HybridCore hyb; bool hybrid = false;
+public:
+    bool preview = false;                 // note de pré-écoute (coupée par Stop sans toucher aux notes du DAW)
 };
 }
