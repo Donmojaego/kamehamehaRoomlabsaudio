@@ -56,6 +56,8 @@ jobs:
         run: |
           & build/KamehamehaRenderTest_artefacts/Release/KamehamehaRenderTest.exe tests/fixtures RAPPORT-TESTS.md
           $code = $LASTEXITCODE
+          Write-Output ("Code de sortie du vérificateur : {0} (0x{1:X8})" -f $code, $code)
+          if (-not (Test-Path RAPPORT-TESTS.md)) { Set-Content RAPPORT-TESTS.md "# Rapport de tests`n- [ÉCHEC] le vérificateur s'est arrêté (code $code)" }
           $txt = (Get-Content RAPPORT-TESTS.md -Raw -Encoding UTF8) -replace '%','%25' -replace "`r",'' -replace "`n",'%0A'
           if ($code -ne 0) { Write-Output "::error title=Tests audio::$txt"; exit 1 } else { Write-Output "::notice title=Tests audio::OK" }
 
