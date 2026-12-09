@@ -28,7 +28,11 @@ public:
     static constexpr int maxVoices = 8;
 
     void prepare (double sampleRate, int maxBlock);
-    void setProgram (std::shared_ptr<const Program> prog);      // thread message
+    void setProgram (std::shared_ptr<const Program> prog, bool keepNotes = false);   // thread message (keepNotes : édition en direct)
+    // pré-écoute (tiroir d'édition) : une note courte qui s'arrête seule ; Stop ne coupe que la pré-écoute
+    void requestPreview (int note) noexcept { previewReq.store (note); }
+    void requestPreviewStop() noexcept      { previewStopReq.store (true); }
+    bool previewActive() const noexcept     { return previewOn.load(); }
     std::shared_ptr<const Program> getProgram() const;
     void render (juce::AudioBuffer<float>& out, const juce::MidiBuffer& midi, int numSamples,
                  float reverb, float delay, float dist, float stutter, float master, double bpm, double ppq, bool playing);
@@ -57,6 +61,10 @@ private:
     std::array<std::atomic<float>, 128> levels {};
     std::atomic<int> numActive { 0 };
     std::atomic<bool> panic { false };
+    std::atomic<int> previewReq { -1 }; std::atomic<bool> previewStopReq { false }, previewOn { false };
+    double previewAge = 0; bool previewReleased = false;
+    static constexpr double previewHold = 0.7, previewMax = 3.0;      // durée tenue, durée maximale avec la queue
+    Voice* startVoice (int note, float vel, bool preview);
     juce::SmoothedValue<float> sTrim { 1.f };
     bool sustainPedal = false; std::array<bool, 128> heldBySustain {};
 };

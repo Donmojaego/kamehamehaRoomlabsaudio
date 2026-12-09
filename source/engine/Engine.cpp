@@ -55,11 +55,11 @@ void Engine::prepare (double sampleRate, int maxBlock)
     for (auto& l : levels) l.store (0.f);
 }
 
-void Engine::setProgram (std::shared_ptr<const Program> prog)
+void Engine::setProgram (std::shared_ptr<const Program> prog, bool keepNotes)
 {
     const juce::SpinLock::ScopedLockType sl (progLock);
     program = std::move (prog);
-    panic = true;                      // les notes en cours s'arrêtent vite (changement de preset)
+    if (! keepNotes) panic = true;     // les notes en cours s'arrêtent vite (changement de preset)
 }
 
 std::shared_ptr<const Program> Engine::getProgram() const
@@ -70,10 +70,12 @@ std::shared_ptr<const Program> Engine::getProgram() const
 
 void Engine::allNotesOff() { panic = true; }
 
-void Engine::noteOn (int note, float vel)
+void Engine::noteOn (int note, float vel) { startVoice (note, vel, false); }
+
+Voice* Engine::startVoice (int note, float vel, bool preview)
 {
-    if (playing == nullptr) return;
-    for (auto& v : voices) if (v.isActive() && v.getNote() == note) v.release (true);
+    if (playing == nullptr) return nullptr;
+    for (auto& v : voices) if (v.isActive() && v.getNote() == note && v.preview == preview) v.release (true);
     Voice* target = nullptr;
     for (auto& v : voices) if (! v.isActive()) { target = &v; break; }
     if (target == nullptr)
@@ -86,14 +88,15 @@ void Engine::noteOn (int note, float vel)
     const auto& P = *playing;
     target->start (note, vel, P.params, P.clean.ok() ? &P.clean : nullptr, sr, seed, P.partialsTable.get());
     target->order = ++counter;
-    heldBySustain[(size_t) note] = false;
-    notesPlayed.fetch_add (1);
+    target->preview = preview;
+    if (! preview) { heldBySustain[(size_t) note] = false; notesPlayed.fetch_add (1); }
+    return target;
 }
 
 void Engine::noteOff (int note)
 {
     if (sustainPedal) { heldBySustain[(size_t) note] = true; return; }
-    for (auto& v : voices) if (v.isActive() && ! v.isReleased() && v.getNote() == note) v.release (false);
+    for (auto& v : voices) if (v.isActive() && ! v.isReleased() && ! v.preview && v.getNote() == note) v.release (false);
 }
 
 void Engine::renderVoices (float* mid, float* sd, int n)
@@ -114,6 +117,25 @@ void Engine::render (juce::AudioBuffer<float>& out, const juce::MidiBuffer& midi
         }
     }
     if (panic.exchange (false)) for (auto& v : voices) v.release (true);
+    // pré-écoute : une nouvelle remplace la précédente ; elle se relâche seule, sa queue est bornée ; Stop ne touche qu'elle
+    {
+        const int pn = previewReq.exchange (-1);
+        if (pn >= 0)
+        {
+            for (auto& v : voices) if (v.isActive() && v.preview) v.release (true);
+            if (startVoice (pn, 0.8f, true) != nullptr) { previewAge = 0; previewReleased = false; }
+        }
+        if (previewStopReq.exchange (false)) for (auto& v : voices) if (v.isActive() && v.preview) v.release (true);
+        bool any = false;
+        for (auto& v : voices) if (v.isActive() && v.preview) any = true;
+        if (any)
+        {
+            previewAge += numSamples / sr;
+            if (! previewReleased && previewAge >= previewHold) { for (auto& v : voices) if (v.preview && v.isActive()) v.release (false); previewReleased = true; }
+            if (previewAge >= previewMax) for (auto& v : voices) if (v.preview && v.isActive()) v.release (true);
+        }
+        previewOn.store (any);
+    }
     if ((int) mono.size() < numSamples) mono.resize ((size_t) numSamples);
     if ((int) side.size() < numSamples) side.resize ((size_t) numSamples);
     std::fill (mono.begin(), mono.begin() + numSamples, 0.f);

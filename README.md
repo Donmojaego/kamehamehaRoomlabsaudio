@@ -7,7 +7,7 @@ preset de synthé inédit, enregistré automatiquement dans `Documents/Room Labs
 | Dossier | Contenu |
 |---|---|
 | `ui/` | Interface (HTML/JS) affichée dans le plugin, identique à l'aperçu en ligne. Analyse + génération des presets. 3 apparences : Bleu, Rouge, Manga. |
-| `source/engine/` | Moteur C++ temps réel : Module 1 (additif + granulaire), Module 2 (FM, modal), effets (distorsion, stutter et delay calés sur le tempo, reverb, compresseur, limiteur). |
+| `source/engine/` | Moteur C++ temps réel : Module 1 (additif + granulaire), Module 2 (FM, modal), Module 3 hybride (`Hybrid.cpp` : tables d'ondes à bande limitée + modulation de phase, sub, renforts, unisson), effets (distorsion, stutter et delay calés sur le tempo, reverb, emplacements chorus / flanger / doubleur / réverb courte, compresseur, limiteur true peak). |
 | `source/library/` | Bibliothèque sur disque : `index.json`, un fichier par preset, compteur d'ID protégé entre instances, `_archive/`, `samples/`. |
 | `tests/` | `make_fixtures.js` fabrique 32 presets avec l'analyse réelle de l'interface ; `RenderTest.cpp` les joue et vérifie son, NaN, saturation, CPU, polyphonie, bibliothèque et état du projet. |
 | `installer/` | Inno Setup (Windows) et pkg/DMG (macOS). |
@@ -15,6 +15,12 @@ preset de synthé inédit, enregistré automatiquement dans `Documents/Room Labs
 Compilation : GitHub Actions (`.github/workflows/build.yml`) produit l'installeur Windows et le DMG Mac à chaque envoi sur `main`.
 
 Identifiants figés : fabricant `Rmlb`, plugin `Kmhm`, paramètres `reverb`, `delay`, `dist`, `stutter`, `master`.
+
+## Code tiers
+
+DaisySP (MIT) a été évalué pour les oscillateurs du Module 3 et **non retenu** : les tables d'ondes à bande limitée
+(construites par FFT inverse, 11 niveaux) et la modulation de phase bornée couvrent le besoin sans dépendance.
+Aucun fichier tiers n'est inclus ; seuls JUCE (licence JUCE) et les outils de compilation sont utilisés.
 
 ## Licence
 

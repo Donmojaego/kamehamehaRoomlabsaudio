@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/rl_eprouvette_licence.png" alt="Room Labs Audio" height="96"><br><b>ROOM LABS AUDIO</b></p>
+
 # KAMÉHAMÉHA — Licence d'utilisation et avis de propriété intellectuelle
 
 **© 2026 Room Labs Audio — Ghislain Paluku Bwamandege (DonMoja), Bruxelles, Belgique. Tous droits réservés.**

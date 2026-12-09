@@ -80,6 +80,7 @@ KamehamehaEditor::KamehamehaEditor (KamehamehaProcessor& p) : AudioProcessorEdit
         .withNativeIntegrationEnabled()
         .withResourceProvider ([this] (const juce::String& url) { return serve (url); })
         .withNativeFunction ("getInit", [this] (Args, Done done) { done (initData()); })
+        .withNativeFunction ("getFps", [this] (Args a, Done done) { done (proc.library.fingerprints (a.size() > 0 ? a[0].toString() : juce::String())); })
         .withNativeFunction ("getLibrary", [this] (Args, Done done) { proc.flushUsage(); done (proc.library.listAll()); })
         .withNativeFunction ("savePreset", [this] (Args a, Done done)
         {
@@ -100,6 +101,10 @@ KamehamehaEditor::KamehamehaEditor (KamehamehaProcessor& p) : AudioProcessorEdit
             if (saved.isObject()) proc.loadPreset (saved, true);
             done (saved);
         })
+        .withNativeFunction ("editParams", [this] (Args a, Done done) { done (proc.applyEdit (asObject (a[0]))); })
+        .withNativeFunction ("canEdit", [this] (Args, Done done) { done (proc.canEdit()); })
+        .withNativeFunction ("preview", [this] (Args a, Done done) { proc.engine.requestPreview (a.size() > 0 ? juce::jlimit (24, 108, (int) a[0]) : 60); done ({}); })
+        .withNativeFunction ("previewStop", [this] (Args, Done done) { proc.engine.requestPreviewStop(); done ({}); })
         .withNativeFunction ("loadPreset", [this] (Args a, Done done)
         {
             proc.flushUsage();

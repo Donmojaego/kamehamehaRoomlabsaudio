@@ -26,6 +26,21 @@ Le bouton rond en bas à droite change l'apparence : Bleu, Rouge, Manga.
 Paramètres : fenêtre d'analyse, module (M1 granulaire + additif, M2 FM / modal),
 répartition du tirage aléatoire, variation des régénérations, nettoyage de la bibliothèque.
 
+NOUVEAU DANS LA 0.4.0
+- Module 3 « hybride » : un moteur de synthèse à tables d'ondes et modulation de phase, sans sample
+  ni banque de sons. Oscillateurs A et B (B peut moduler A même muet), sub mono, jusqu'à 4 renforts
+  (octave, attaque, modulateur, souffle), filtre résonant, enveloppes de volume et de modulation,
+  LFO, unisson (voix centrale toujours juste). La note jouée est juste sur tout le clavier (la4 = 440 Hz).
+- Recettes musicales : sub, basse, pluck, lead, pad, keys (4 recettes chacune). En mode Aléatoire,
+  le moteur hybride est tiré environ 6 fois sur 10.
+- Chaque nouveau son se distingue de chacun des 20 derniers sons acceptés (et du même son déposé).
+- 0 à 3 effets par preset, souvent aucun : chorus, flanger, doubleur (même hauteur), petite réverb.
+- Bouton « Éditer » à côté du nom du preset (licence payante ; libre tant que les licences ne sont pas
+  activées) : tiroir avec onglets Oscillateurs, Enveloppe, Effets, pré-écoute (Auto, Lecture, Stop)
+  et « Sauvegarder » pour garder le son modifié comme nouveau preset. Le clavier reste jouable.
+- Ouverture plus rapide : bibliothèque listée sans accès disque par preset, graphismes du tiroir
+  chargés à la première ouverture, tables d'ondes préparées au chargement du plugin.
+
 RÉGÉNÉRER LE MÊME SON (0.3.0)
 La 1re génération reste fidèle au son déposé. Les suivantes s'en éloignent vraiment :
 Kaméhaméha se souvient des presets déjà tirés pour ce fichier et choisit un résultat

@@ -24,6 +24,7 @@ KamehamehaProcessor::KamehamehaProcessor()
     : AudioProcessor (BusesProperties().withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
       state (*this, nullptr, "KMH", createLayout())
 {
+    kmh::WaveBank::get();          // tables d'ondes construites ici (jamais sur le fil audio à la première note)
     pReverb = state.getRawParameterValue ("reverb");  pDelay = state.getRawParameterValue ("delay");
     pDist = state.getRawParameterValue ("dist");      pStutter = state.getRawParameterValue ("stutter");
     pMaster = state.getRawParameterValue ("master");
@@ -105,6 +106,31 @@ bool KamehamehaProcessor::loadPreset (const juce::var& preset, bool applyFx)
         set ("dist", prog->params.fxDist);     set ("stutter", prog->params.fxStutter);
     }
     return true;
+}
+
+bool KamehamehaProcessor::applyEdit (const juce::var& params)
+{
+    auto cur = engine.getProgram();
+    if (cur == nullptr || ! params.isObject()) return false;
+    auto prog = std::make_shared<kmh::Program> (*cur);
+    prog->params = kmh::SoundParams::fromVar (params);
+    const int gm = (int) params.getProperty ("generator_module", cur->params.module);
+    prog->params.module = gm == 3 && params.getProperty ("hyb", juce::var()).isObject() ? 3 : gm == 2 ? 2 : 1;
+    prog->params.sampleMode = prog->params.module != 3 && params.getProperty ("mode", "synth").toString() == "sample" && prog->clean.ok();
+    prog->prepareTables();
+    graveyard.push_back (cur);
+    while (graveyard.size() > 6) graveyard.pop_front();
+    engine.setProgram (prog, true);
+    auto copy = juce::JSON::parse (juce::JSON::toString (currentPreset));
+    if (auto* o = copy.getDynamicObject()) o->setProperty ("params", params);
+    currentPreset = copy;
+    return true;
+}
+
+bool KamehamehaProcessor::canEdit() const
+{
+    const auto st = license.status();
+    return ! (bool) st.getProperty ("configured", false) || (bool) st.getProperty ("licensed", false);
 }
 
 void KamehamehaProcessor::flushUsage()

@@ -1,3 +1,4 @@
+#include <functional>
 // Outil de test hors DAW : charge les presets de test (fabriqués par l'analyse réelle de l'interface),
 // les joue et vérifie le son. Usage : KamehamehaRenderTest <dossier fixtures> <rapport.md> [dossier wav]
 #include "PluginProcessor.h"
@@ -232,7 +233,7 @@ int main (int argc, char** argv)
             worst = juce::jmax (worst, truePeak (r)); nan |= hasNaN (r);
             voicesMax = juce::jmax (voicesMax, proc.engine.activeVoices());
         }
-        check (! nan && worst <= tpMax, "accord de 10 notes, vélocité 127, MASTER +6 dB, tous les presets : crête vraie "_u + db (worst) + " dBTP, aucun NaN"_u);
+        check (! nan && worst <= tpMax, "accord de 10 notes, vélocité 127, MASTER +6 dB, tous les presets : crête vraie "_u + db (worst) + "_u dBTP, aucun NaN"_u);
         check (voicesMax <= kmh::Engine::maxVoices, "8 voix maximum (vol de voix)"_u);
         KamehamehaProcessor proc; prep (proc, sr, 256); loadFixture (proc, files[0]);
         if (auto* m = proc.state.getParameter ("master")) m->setValueNotifyingHost (0.f);
@@ -254,22 +255,22 @@ int main (int argc, char** argv)
         for (auto v : sd.level[0]) { pk = juce::jmax (pk, std::abs (v)); mean += v; finite &= std::isfinite (v); }
         mean /= juce::jmax (1, sd.length);
         check (finite, "échantillons NaN / Inf remplacés par 0"_u);
-        check (pk <= 0.502f, "sample saturé collé à 0 dBFS : crête ramenée à "_u + db (pk) + " dBFS (≤ -6)"_u);
-        check (std::abs (mean) < 1e-3, "offset DC retiré (moyenne "_u + juce::String (mean, 6) + ")"_u);
+        check (pk <= 0.502f, "sample saturé collé à 0 dBFS : crête ramenée à "_u + db (pk) + "_u dBFS (≤ -6)"_u);
+        check (std::abs (mean) < 1e-3, "offset DC retiré (moyenne "_u + juce::String (mean, 6) + "_u)"_u);
         check (std::abs (sd.level[0].front()) < 1e-3f && std::abs (sd.level[0].back()) < 1e-3f, "fondus de 5 ms au début et à la fin"_u);
         check (raw.getSample (0, 3000) != 0.f, "le sample d'origine reste intact (copie séparée pour le moteur)"_u);
         juce::AudioBuffer<float> weak (1, (int) rate);
         for (int i = 0; i < weak.getNumSamples(); ++i) weak.setSample (0, i, 0.003f * (float) std::sin (juce::MathConstants<double>::twoPi * 330 * i / rate));
         kmh::SampleData sw; sw.build (weak, rate);
         float pw = 0; for (auto v : sw.level[0]) pw = juce::jmax (pw, std::abs (v));
-        check (std::abs (sw.appliedGainDb - 24.f) < 0.1f && pw <= 0.502f, "sample très faible (-50 dBFS) remonté de +24 dB (maximum, pour ne pas remonter le bruit) à "_u + db (pw) + " dBFS ; le gain automatique du preset complète"_u);
+        check (std::abs (sw.appliedGainDb - 24.f) < 0.1f && pw <= 0.502f, "sample très faible (-50 dBFS) remonté de +24 dB (maximum, pour ne pas remonter le bruit) à "_u + db (pw) + "_u dBFS ; le gain automatique du preset complète"_u);
         // niveaux filtrés : un sinus à 15 kHz disparaît des niveaux prévus pour les transpositions ×2 et ×4
         juce::AudioBuffer<float> hf (1, (int) rate);
         for (int i = 0; i < hf.getNumSamples(); ++i) hf.setSample (0, i, 0.5f * (float) std::sin (juce::MathConstants<double>::twoPi * 15000 * i / rate));
         kmh::SampleData sh; sh.build (hf, rate);
         auto lvlRms = [&] (int k) { double e = 0; for (int i = 4000; i < sh.length - 4000; ++i) e += sh.level[(size_t) k][(size_t) i] * sh.level[(size_t) k][(size_t) i]; return std::sqrt (e / (sh.length - 8000)); };
         const double att = juce::Decibels::gainToDecibels (lvlRms (2) / juce::jmax (1e-9, lvlRms (0)));
-        check (att < -60, "anti-repliement : 15 kHz atténué de "_u + juce::String (-att, 0) + " dB dans le niveau des transpositions ×4"_u);
+        check (att < -60, "anti-repliement : 15 kHz atténué de "_u + juce::String (-att, 0) + "_u dB dans le niveau des transpositions ×4"_u);
     }
 
     // ---------- 4) anti-repliement FM dans l'aigu
@@ -301,7 +302,7 @@ int main (int argc, char** argv)
             if (nH >= 1 && std::abs (f - nH * f0) < 4 * bin) harm += e; else other += e;
         }
         const double ratio = juce::Decibels::gainToDecibels (std::sqrt (other / juce::jmax (1e-20, harm)));
-        check (ratio < -40, "FM indice 20, rapport 5, note do#7 : énergie hors harmoniques (repliement) à "_u + juce::String (ratio, 1) + " dB"_u);
+        check (ratio < -40, "FM indice 20, rapport 5, note do#7 : énergie hors harmoniques (repliement) à "_u + juce::String (ratio, 1) + "_u dB"_u);
     }
 
     // ---------- 5) oscillateurs cachés : activés / désactivés
@@ -325,7 +326,7 @@ int main (int argc, char** argv)
             worstUp = juce::jmax (worstUp, juce::Decibels::gainToDecibels (rmsOf (on) / juce::jmax (1e-9f, rmsOf (off))));
             ++n;
         }
-        check (n > 0 && worstUp < 3.f, juce::String (n) + " presets avec couches cachées : hausse de niveau max "_u + juce::String (worstUp, 1) + " dB (< 3 dB, pas de saturation recréée)"_u);
+        check (n > 0 && worstUp < 3.f, juce::String (n) + " presets avec couches cachées : hausse de niveau max "_u + juce::String (worstUp, 1) + "_u dB (< 3 dB, pas de saturation recréée)"_u);
     }
 
     // ---------- 6) anciens presets 0.2.0 (anciennes sessions)
@@ -342,7 +343,7 @@ int main (int argc, char** argv)
             double cpu = 0; auto r = play (proc, { { 48, 60, 64, 67 } }, 1.0, 0.8, sr, 256, cpu, 127);
             ok &= ! hasNaN (r) && rmsOf (r) > 0.001f; worst = juce::jmax (worst, truePeak (r));
         }
-        check (ok && worst <= tpMax, juce::String (old.size()) + " presets 0.2.0 rejoués : aucun NaN, crête vraie "_u + db (worst) + " dBTP"_u);
+        check (ok && worst <= tpMax, juce::String (old.size()) + " presets 0.2.0 rejoués : aucun NaN, crête vraie "_u + db (worst) + "_u dBTP"_u);
         check (distOk, "presets 0.2.0 : distorsion réduite de 5 points au chargement"_u);
     }
 
@@ -358,10 +359,10 @@ int main (int argc, char** argv)
                     double cpu = 0; auto r = play (proc, { { 48, 60, 67 }, { 72 } }, 0.7, 0.4, rate, block, cpu, 120, varb);
                     ok &= ! hasNaN (r) && rmsOf (r) > 0.001f; worst = juce::jmax (worst, truePeak (r));
                 }
-        check (ok && worst <= tpMax, "44,1 / 48 / 96 kHz, tampons 64 et 1024, tailles variables : aucun NaN, crête vraie "_u + db (worst) + " dBTP"_u);
+        check (ok && worst <= tpMax, "44,1 / 48 / 96 kHz, tampons 64 et 1024, tailles variables : aucun NaN, crête vraie "_u + db (worst) + "_u dBTP"_u);
         KamehamehaProcessor proc; prep (proc, sr, 256);
         const int lat = proc.getLatencySamples();
-        check (lat > 0 && lat < (int) (0.005 * sr), "latence déclarée à l'hôte : "_u + juce::String (lat) + " échantillons ("_u + juce::String (lat / sr * 1000.0, 2) + " ms)"_u);
+        check (lat > 0 && lat < (int) (0.005 * sr), "latence déclarée à l'hôte : "_u + juce::String (lat) + "_u échantillons ("_u + juce::String (lat / sr * 1000.0, 2) + "_u ms)"_u);
         // stutter : rampes, aucun clic — on compare au même son sans stutter
         loadFixture (proc, files[0]);
         if (auto* s0 = proc.state.getParameter ("reverb")) s0->setValueNotifyingHost (0.f);
@@ -376,7 +377,7 @@ int main (int argc, char** argv)
             return j / juce::jmax (1e-6f, samplePeak (r2));
         };
         const float jOff = jumpOf (0.f), jOn = jumpOf (1.f);
-        check (jOn <= jOff * 1.3f + 0.02f, "stutter à 100 % : pas de coupure nette (saut max "_u + juce::String (jOn * 100.f, 1) + " % de la crête, sans stutter "_u + juce::String (jOff * 100.f, 1) + " %)"_u);
+        check (jOn <= jOff * 1.3f + 0.02f, "stutter à 100 % : pas de coupure nette (saut max "_u + juce::String (jOn * 100.f, 1) + "_u % de la crête, sans stutter "_u + juce::String (jOff * 100.f, 1) + "_u %)"_u);
         // MASTER automatisé brutalement (-14 dB ↔ +6 dB) : pas de clic (lissage 50 ms)
         if (auto* st2 = proc.state.getParameter ("stutter")) st2->setValueNotifyingHost (0.f);
         juce::AudioBuffer<float> all (2, 256 * 200), buf (2, 256); juce::MidiBuffer midi; midi.addEvent (juce::MidiMessage::noteOn (1, 60, (juce::uint8) 110), 0);
@@ -389,7 +390,7 @@ int main (int argc, char** argv)
         // comparaison avec le même rendu sans automation : le saut maximal ne doit pas dépasser celui du son lui-même
         float jm = 0; for (int i = 20 * 256; i < all.getNumSamples(); ++i) jm = juce::jmax (jm, std::abs (all.getSample (0, i) - all.getSample (0, i - 1)));
         const float pkm = samplePeak (all);
-        check (jm < pkm * 0.25f, "MASTER automatisé de -14 à +6 dB d'un coup : pas de clic (saut max "_u + juce::String (jm / juce::jmax (1e-6f, pkm) * 100.f, 1) + " % de la crête)"_u);
+        check (jm < pkm * 0.25f, "MASTER automatisé de -14 à +6 dB d'un coup : pas de clic (saut max "_u + juce::String (jm / juce::jmax (1e-6f, pkm) * 100.f, 1) + "_u % de la crête)"_u);
     }
 
     // ---------- 7b) grains : pas de clic entre les grains (sinus pur en mode granulaire)
@@ -411,7 +412,7 @@ int main (int argc, char** argv)
         double cpu = 0; auto r = play (proc, { { 57 }, { 81 } }, 1.2, 0.1, sr, 256, cpu);
         juce::AudioBuffer<float> held (r.getArrayOfWritePointers(), 2, (int) (0.2 * sr), (int) (0.9 * sr));
         const float ci = clickIndex (held);
-        check (ci < 8.f, "grains (fenêtre de Hann, lecture inversée incluse) sur un sinus pur : indice de clic "_u + juce::String (ci, 1) + " (< 8)"_u);
+        check (ci < 8.f, "grains (fenêtre de Hann, lecture inversée incluse) sur un sinus pur : indice de clic "_u + juce::String (ci, 1) + "_u (< 8)"_u);
     }
 
     // ---------- 7c) Module 3 : justesse (do ré mi fa sol la si do sur 3 octaves, la4 = 440 Hz)
@@ -447,7 +448,62 @@ int main (int argc, char** argv)
                 ++notes;
             }
         }
-        check (std::abs (worst) < 3.0, juce::String (m3.size()) + " recettes × 22 notes ("_u + juce::String (notes) + " mesures) : fondamentale au plus à "_u + juce::String (worst, 2) + " cent de la note MIDI ("_u + worstName + ")"_u);
+        check (std::abs (worst) < 3.0, juce::String (m3.size()) + " recettes × 22 notes ("_u + juce::String (notes) + "_u mesures) : fondamentale au plus à "_u + juce::String (worst, 2) + "_u cent de la note MIDI ("_u + worstName + "_u)"_u);
+    }
+
+    // ---------- 7e) pré-écoute : s'arrête seule, Stop ne coupe pas les notes du DAW
+    md << "\n## 7e. Pré-écoute du tiroir d'édition\n";
+    {
+        KamehamehaProcessor proc; prep (proc, sr, 256);
+        loadFixture (proc, fixtures.getChildFile ("m3_pad_nappe.json"));
+        juce::AudioBuffer<float> buf (2, 256); juce::MidiBuffer midi;
+        auto runFor = [&] (double sec, std::function<void (int)> each = nullptr)
+        {
+            float pk = 0; const int blocks = (int) (sec * sr / 256);
+            for (int b = 0; b < blocks; ++b) { if (each) each (b); buf.clear(); proc.processBlock (buf, midi); midi.clear(); pk = juce::jmax (pk, buf.getMagnitude (0, 0, 256)); }
+            return pk;
+        };
+        proc.engine.requestPreview (60);
+        runFor (0.5);
+        const bool started = proc.engine.previewActive();
+        runFor (6.0);
+        const bool stoppedAlone = ! proc.engine.previewActive();
+        check (started && stoppedAlone, "la pré-écoute démarre puis s'arrête seule (queue bornée à 3 s)"_u);
+        // une note tenue par le DAW + une pré-écoute ; Stop coupe la pré-écoute seulement
+        midi.addEvent (juce::MidiMessage::noteOn (1, 48, (juce::uint8) 100), 0);
+        runFor (1.5);
+        proc.engine.requestPreview (72); runFor (0.3);
+        proc.engine.requestPreviewStop(); runFor (0.5);
+        const float held = runFor (0.3);
+        check (! proc.engine.previewActive() && held > 0.001f, "Stop coupe la pré-écoute sans couper la note jouée depuis le DAW"_u);
+        // une nouvelle pré-écoute remplace la précédente
+        proc.engine.requestPreview (60); runFor (0.2); proc.engine.requestPreview (64); runFor (0.2);
+        check (proc.engine.previewActive(), "une nouvelle pré-écoute remplace la précédente"_u);
+    }
+
+    // ---------- 7d) rapidité : préparation d'un preset (hors fil audio), construction des tables
+    md << "\n## 7d. Rapidité\n";
+    {
+        const auto t0 = juce::Time::getMillisecondCounterHiRes();
+        kmh::WaveBank::get();
+        const double bankMs = juce::Time::getMillisecondCounterHiRes() - t0;
+        double worst = 0, sum = 0; juce::String worstName; int n = 0;
+        KamehamehaProcessor proc; prep (proc, sr, 256);
+        for (auto& f : files)
+        {
+            auto pr = juce::JSON::parse (f);
+            juce::MemoryBlock mb; f.withFileExtension ("f32").loadFileAsData (mb);
+            juce::AudioBuffer<float> smp (1, (int) (mb.getSize() / sizeof (float)));
+            if (smp.getNumSamples() > 0) std::memcpy (smp.getWritePointer (0), mb.getData(), mb.getSize());
+            auto saved = proc.library.save (pr, smp.getNumSamples() > 0 ? &smp : nullptr, 44100.0);
+            const auto t1 = juce::Time::getMillisecondCounterHiRes();
+            proc.loadPreset (saved, true);
+            const double ms = juce::Time::getMillisecondCounterHiRes() - t1;
+            sum += ms; ++n; if (ms > worst) { worst = ms; worstName = f.getFileNameWithoutExtension(); }
+        }
+        md << "- Tables d'ondes (construites une fois, au chargement du plugin) : " << juce::String (bankMs, 1) << " ms\n";
+        md << "- Chargement d'un preset (sample nettoyé, tables, étalonnage) : moyenne " << juce::String (sum / juce::jmax (1, n), 1) << " ms, pire " << juce::String (worst, 1) << " ms (" << worstName << ")\n";
+        check (worst < 150.0, "chargement d'un preset en moins de 150 ms (pire "_u + juce::String (worst, 0) + " ms)"_u);
     }
 
     // ---------- 8) bibliothèque : ID uniques, noms sans écrasement, verrou, archive, orphelin, état du projet

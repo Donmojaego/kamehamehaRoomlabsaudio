@@ -1,3 +1,4 @@
+#include <set>
 #include "Library.h"
 #include <juce_audio_formats/juce_audio_formats.h>
 
@@ -72,17 +73,43 @@ juce::var Library::listAll()
     const juce::ScopedLock sl (lock);
     juce::Array<juce::var> out;
     auto idx = readIndex();
-    // liste légère : seulement l'index (jusqu'à 2 500 presets) ; le contenu complet est lu au chargement (get)
+    // samples présents : un seul parcours du dossier (au lieu d'un accès disque par preset)
+    std::set<juce::String> have;
+    for (auto& f : getRoot().getChildFile ("samples").findChildFiles (juce::File::findFiles, false, "*.wav"))
+        have.insert (f.getFileNameWithoutExtension());
+    // liste légère : l'index seul (jusqu'à 2 500 presets), sans les empreintes (lues à la génération) ;
+    // le contenu complet d'un preset est lu au chargement (get)
     if (auto* arr = idx.getProperty ("presets", juce::var()).getArray())
         for (auto& e : *arr)
         {
             auto* o = new juce::DynamicObject();
-            if (auto* eo = e.getDynamicObject()) for (auto& kv : eo->getProperties()) o->setProperty (kv.name, kv.value);
-            const auto hash = e.getProperty ("sample_ref", juce::var()).getProperty ("hash", "").toString();
-            o->setProperty ("orphan", e.getProperty ("mode", "").toString() == "sample" && ! hasSample (hash));
+            if (auto* eo = e.getDynamicObject()) for (auto& kv : eo->getProperties()) if (kv.name.toString() != "fp") o->setProperty (kv.name, kv.value);
+            const auto hash = safeHash (e.getProperty ("sample_ref", juce::var()).getProperty ("hash", "").toString());
+            o->setProperty ("orphan", e.getProperty ("mode", "").toString() == "sample" && have.count (hash) == 0);
             out.add (juce::var (o));
         }
     return out;
+}
+
+juce::var Library::fingerprints (const juce::String& hash)
+{
+    const juce::ScopedLock sl (lock);
+    auto idx = readIndex();
+    juce::Array<juce::var> file, recent;
+    std::vector<std::pair<juce::String, juce::var>> all;
+    if (auto* arr = idx.getProperty ("presets", juce::var()).getArray())
+        for (auto& e : *arr)
+        {
+            const auto fp = e.getProperty ("fp", juce::var());
+            if (! fp.isArray()) continue;
+            if (hash.isNotEmpty() && e.getProperty ("sample_ref", juce::var()).getProperty ("hash", "").toString() == hash) file.add (fp);
+            all.push_back ({ e.getProperty ("date", "").toString() + e.getProperty ("id", "").toString(), fp });
+        }
+    std::sort (all.begin(), all.end(), [] (auto& a, auto& b) { return a.first > b.first; });
+    for (size_t i = 0; i < all.size() && i < 20; ++i) recent.add (all[i].second);
+    auto* o = new juce::DynamicObject();
+    o->setProperty ("file", file); o->setProperty ("recent", recent);
+    return juce::var (o);
 }
 
 juce::var Library::archiveMany (const juce::StringArray& ids)

@@ -18,7 +18,8 @@ public:
     static juce::File& overrideRoot() { static juce::File f; return f; }   // tests
     juce::File getRoot() const { return root; }
 
-    juce::var listAll();                                          // liste légère (index.json) de tous les presets, archivés compris
+    juce::var listAll();
+    juce::var fingerprints (const juce::String& hash);   // empreintes : même son + 20 derniers sons acceptés                                          // liste légère (index.json) de tous les presets, archivés compris
     juce::var archiveMany (const juce::StringArray& ids);          // nettoyage : un seul passage sur l'index
     juce::var get (const juce::String& id);
     juce::var save (juce::var preset, const juce::AudioBuffer<float>* sample, double sampleRate);   // attribue ID + nom unique

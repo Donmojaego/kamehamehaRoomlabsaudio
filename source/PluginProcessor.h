@@ -36,6 +36,9 @@ public:
 
     // preset courant (thread message)
     bool loadPreset (const juce::var& preset, bool applyFx);
+    // tiroir d'édition : nouveaux réglages du son en cours, appliqués sans couper les notes (sample et gain automatique conservés)
+    bool applyEdit (const juce::var& params);
+    bool canEdit() const;              // licence payante (ou licences pas encore configurées : mode test)
     juce::var getCurrentPreset() const { return currentPreset; }
     juce::String getCurrentId() const { return currentPreset.getProperty ("id", "").toString(); }
     void flushUsage();
