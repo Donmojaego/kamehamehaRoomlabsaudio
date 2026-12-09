@@ -176,7 +176,7 @@ int main (int argc, char** argv)
     for (auto& f : files)
     {
         std::cout << "   preset " << f.getFileNameWithoutExtension() << std::endl;
-        KamehamehaProcessor proc; prep (proc, sr, 256);
+        auto procHolder = std::make_unique<KamehamehaProcessor>(); auto& proc = *procHolder; prep (proc, sr, 256);
         auto saved = loadFixture (proc, f);
         double cpu = 0;
         auto a = play (proc, { { 36 }, { 60 }, { 84 } }, 1.2, 1.2, sr, 256, cpu);
@@ -230,7 +230,7 @@ int main (int argc, char** argv)
         float worst = 0; bool nan = false; int voicesMax = 0;
         for (auto& f : files)
         {
-            KamehamehaProcessor proc; prep (proc, sr, 256); loadFixture (proc, f);
+            auto procHolder = std::make_unique<KamehamehaProcessor>(); auto& proc = *procHolder; prep (proc, sr, 256); loadFixture (proc, f);
             if (auto* m = proc.state.getParameter ("master")) m->setValueNotifyingHost (1.f);       // +6 dB
             double cpu = 0;
             auto r = play (proc, { { 36, 43, 48, 55, 60, 64, 67, 72, 76, 79 } }, 2.0, 0.8, sr, 256, cpu, 127);
@@ -239,7 +239,7 @@ int main (int argc, char** argv)
         }
         check (! nan && worst <= tpMax, "accord de 10 notes, vélocité 127, MASTER +6 dB, tous les presets : crête vraie "_u + db (worst) + " dBTP, aucun NaN"_u);
         check (voicesMax <= kmh::Engine::maxVoices, "8 voix maximum (vol de voix)"_u);
-        KamehamehaProcessor proc; prep (proc, sr, 256); loadFixture (proc, files[0]);
+        auto procHolder = std::make_unique<KamehamehaProcessor>(); auto& proc = *procHolder; prep (proc, sr, 256); loadFixture (proc, files[0]);
         if (auto* m = proc.state.getParameter ("master")) m->setValueNotifyingHost (0.f);
         double cpu = 0; auto r = play (proc, { { 60 } }, 0.6, 0.3, sr, 256, cpu);
         check (samplePeak (r) < 1e-5f, "MASTER à zéro : silence"_u);
@@ -282,7 +282,7 @@ int main (int argc, char** argv)
     md << "\n## 4. Aliasing\n";
     std::cout << "== 4. Aliasing" << std::endl; report.replaceWithText (md);
     {
-        KamehamehaProcessor proc; prep (proc, sr, 256);
+        auto procHolder = std::make_unique<KamehamehaProcessor>(); auto& proc = *procHolder; prep (proc, sr, 256);
         auto fx = fixtures.getChildFile ("zz_fm_extreme.json");
         auto pr = juce::JSON::parse (fx);
         auto prm = pr.getProperty ("params", {});
@@ -321,10 +321,10 @@ int main (int argc, char** argv)
             auto pr = juce::JSON::parse (f);
             auto* h = pr.getProperty ("params", {}).getProperty ("hidden", {}).getArray();
             if (h == nullptr || h->isEmpty()) continue;
-            KamehamehaProcessor p1; prep (p1, sr, 256); loadFixture (p1, f);
+            auto p1Holder = std::make_unique<KamehamehaProcessor>(); auto& p1 = *p1Holder; prep (p1, sr, 256); loadFixture (p1, f);
             double cpu = 0; auto on = play (p1, { { 48 }, { 72 } }, 1.0, 0.3, sr, 256, cpu);
             pr.getProperty ("params", {}).getDynamicObject()->setProperty ("hidden", juce::var (juce::Array<juce::var>()));
-            KamehamehaProcessor p2; prep (p2, sr, 256);
+            auto p2Holder = std::make_unique<KamehamehaProcessor>(); auto& p2 = *p2Holder; prep (p2, sr, 256);
             juce::MemoryBlock mb; f.withFileExtension ("f32").loadFileAsData (mb);
             juce::AudioBuffer<float> smp (1, (int) (mb.getSize() / sizeof (float)));
             if (smp.getNumSamples() > 0) std::memcpy (smp.getWritePointer (0), mb.getData(), mb.getSize());
@@ -344,7 +344,7 @@ int main (int argc, char** argv)
         bool ok = ! old.isEmpty(); float worst = 0; bool distOk = true;
         for (auto& f : old)
         {
-            KamehamehaProcessor proc; prep (proc, sr, 256); auto saved = loadFixture (proc, f);
+            auto procHolder = std::make_unique<KamehamehaProcessor>(); auto& proc = *procHolder; prep (proc, sr, 256); auto saved = loadFixture (proc, f);
             const float before = (float) (double) juce::JSON::parse (f).getProperty ("params", {}).getProperty ("fx", {}).getProperty ("dist", 0.0);
             const float now = proc.state.getRawParameterValue ("dist")->load();
             distOk &= std::abs (now - juce::jmax (0.f, before - 0.05f)) < 0.011f;
@@ -364,12 +364,12 @@ int main (int argc, char** argv)
             for (int block : { 64, 1024 })
                 for (bool varb : { false, true })
                 {
-                    KamehamehaProcessor proc; prep (proc, rate, block); loadFixture (proc, files[(size_t) (files.size() / 3)]);
+                    auto procHolder = std::make_unique<KamehamehaProcessor>(); auto& proc = *procHolder; prep (proc, rate, block); loadFixture (proc, files[(size_t) (files.size() / 3)]);
                     double cpu = 0; auto r = play (proc, { { 48, 60, 67 }, { 72 } }, 0.7, 0.4, rate, block, cpu, 120, varb);
                     ok &= ! hasNaN (r) && rmsOf (r) > 0.001f; worst = juce::jmax (worst, truePeak (r));
                 }
         check (ok && worst <= tpMax, "44,1 / 48 / 96 kHz, tampons 64 et 1024, tailles variables : aucun NaN, crête vraie "_u + db (worst) + " dBTP"_u);
-        KamehamehaProcessor proc; prep (proc, sr, 256);
+        auto procHolder = std::make_unique<KamehamehaProcessor>(); auto& proc = *procHolder; prep (proc, sr, 256);
         const int lat = proc.getLatencySamples();
         check (lat > 0 && lat < (int) (0.005 * sr), "latence déclarée à l'hôte : "_u + juce::String (lat) + " échantillons ("_u + juce::String (lat / sr * 1000.0, 2) + " ms)"_u);
         // stutter : rampes, aucun clic — on compare au même son sans stutter
@@ -378,7 +378,7 @@ int main (int argc, char** argv)
         if (auto* s0 = proc.state.getParameter ("delay")) s0->setValueNotifyingHost (0.f);
         auto jumpOf = [&] (float stut)
         {
-            KamehamehaProcessor q; prep (q, sr, 256); loadFixture (q, files[(size_t) (files.size() / 2)]);
+            auto qHolder = std::make_unique<KamehamehaProcessor>(); auto& q = *qHolder; prep (q, sr, 256); loadFixture (q, files[(size_t) (files.size() / 2)]);
             for (auto id : { "reverb", "delay" }) if (auto* s0 = q.state.getParameter (id)) s0->setValueNotifyingHost (0.f);
             if (auto* s0 = q.state.getParameter ("stutter")) s0->setValueNotifyingHost (stut);
             double c2 = 0; auto r2 = play (q, { { 60 } }, 1.5, 0.2, sr, 256, c2);
@@ -404,7 +404,7 @@ int main (int argc, char** argv)
 
     // ---------- 7b) grains : pas de clic entre les grains (sinus pur en mode granulaire)
     {
-        KamehamehaProcessor proc; prep (proc, sr, 256);
+        auto procHolder = std::make_unique<KamehamehaProcessor>(); auto& proc = *procHolder; prep (proc, sr, 256);
         const double rate = 44100; juce::AudioBuffer<float> sine (1, (int) rate * 2);
         for (int i = 0; i < sine.getNumSamples(); ++i) sine.setSample (0, i, 0.5f * (float) std::sin (juce::MathConstants<double>::twoPi * 220 * i / rate));
         auto pr = juce::JSON::parse (files[0]);
@@ -432,7 +432,7 @@ int main (int argc, char** argv)
         double worst = 0; juce::String worstName; int notes = 0;
         for (auto& f : m3)
         {
-            KamehamehaProcessor proc; prep (proc, sr, 512);
+            auto procHolder = std::make_unique<KamehamehaProcessor>(); auto& proc = *procHolder; prep (proc, sr, 512);
             auto pr = juce::JSON::parse (f);
             auto* fxo = pr.getProperty ("params", {}).getProperty ("fx", {}).getDynamicObject();
             fxo->setProperty ("reverb", 0); fxo->setProperty ("delay", 0); fxo->setProperty ("stutter", 0); fxo->setProperty ("dist", 0);
@@ -465,7 +465,7 @@ int main (int argc, char** argv)
     md << "\n## 7e. Pré-écoute du tiroir d'édition\n";
     std::cout << "== 7e. Pré-écoute du tiroir d'édition" << std::endl; report.replaceWithText (md);
     {
-        KamehamehaProcessor proc; prep (proc, sr, 256);
+        auto procHolder = std::make_unique<KamehamehaProcessor>(); auto& proc = *procHolder; prep (proc, sr, 256);
         loadFixture (proc, fixtures.getChildFile ("m3_pad_nappe.json"));
         juce::AudioBuffer<float> buf (2, 256); juce::MidiBuffer midi;
         auto runFor = [&] (double sec, std::function<void (int)> each = nullptr)
@@ -500,7 +500,7 @@ int main (int argc, char** argv)
         kmh::WaveBank::get();
         const double bankMs = juce::Time::getMillisecondCounterHiRes() - t0;
         double worst = 0, sum = 0; juce::String worstName; int n = 0;
-        KamehamehaProcessor proc; prep (proc, sr, 256);
+        auto procHolder = std::make_unique<KamehamehaProcessor>(); auto& proc = *procHolder; prep (proc, sr, 256);
         for (auto& f : files)
         {
             auto pr = juce::JSON::parse (f);
@@ -542,10 +542,10 @@ int main (int argc, char** argv)
         auto orph = a.save (sp, nullptr, 44100);
         const bool orphanOk = (bool) orph.getProperty ("orphan", false);
         // état du projet : sauvegarde / rechargement
-        KamehamehaProcessor p1; 
+        auto p1Holder = std::make_unique<KamehamehaProcessor>(); auto& p1 = *p1Holder; 
         p1.prepareToPlay (sr, 256); p1.loadPreset (a.get (s1.getProperty ("id", "").toString()), true);
         juce::MemoryBlock st; p1.getStateInformation (st);
-        KamehamehaProcessor p2; 
+        auto p2Holder = std::make_unique<KamehamehaProcessor>(); auto& p2 = *p2Holder; 
         p2.prepareToPlay (sr, 256); p2.setStateInformation (st.getData(), (int) st.getSize());
         const bool stateOk = p2.getCurrentId() == p1.getCurrentId() && p2.getCurrentId().isNotEmpty();
         const bool indexOk = libRoot.getChildFile ("index.json").existsAsFile();

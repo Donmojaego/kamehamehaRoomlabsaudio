@@ -105,6 +105,7 @@ if(KMH_BUILD_TESTS)
     rl_add_licensing(KamehamehaRenderTest ${CMAKE_CURRENT_SOURCE_DIR}/licensing.json)
     if(MSVC)
         target_compile_options(KamehamehaRenderTest PRIVATE /utf-8)
+        target_link_options(KamehamehaRenderTest PRIVATE /STACK:8388608)   # 8 Mo comme sous Linux/macOS
     endif()
     target_compile_definitions(KamehamehaRenderTest PRIVATE
         JUCE_USE_CURL=0 JUCE_WEB_BROWSER=0 KMH_HEADLESS=1
