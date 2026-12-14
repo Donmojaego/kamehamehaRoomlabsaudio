@@ -60,8 +60,8 @@ class FxChain
 public:
     void prepare (double sampleRate, int maxBlock);
     void reset();
-    // mid / side : signal des voix ; out : sortie stéréo (remplacée)
-    void process (const float* mid, const float* side, juce::AudioBuffer<float>& out, int numSamples,
+    // mid / side : signal des voix ; L / R : sortie (remplacée, R peut être nul). numSamples ≤ taille préparée.
+    void process (const float* mid, const float* side, float* L, float* R, int numSamples,
                   float reverb, float delay, float dist, float colour, float stutter, float masterGain,
                   double bpm, double ppqAtStart, bool playing);
     std::array<SlotConfig, 3> slotCfg {};      // emplacements du preset en cours (écrits par le moteur)

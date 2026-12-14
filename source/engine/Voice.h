@@ -32,7 +32,7 @@ private:
                     const double v3 = x - ic2, v1 = (ic1 + g * v3) / (1.0 + g * (g + k)), v2 = ic2 + g * v1;
                     ic1 = 2 * v1 - ic1; ic2 = 2 * v2 - ic2; return v2; } };
 
-    void setupAdditive (const std::vector<Partial>& parts, float scale);
+    void setupAdditive (const Partial* parts, size_t numParts, float scale);
     void setupHidden();
     float nextNoise() noexcept { rng ^= rng << 13; rng ^= rng >> 17; rng ^= rng << 5; return (float) ((double) rng / 4294967295.0 * 2.0 - 1.0); }
     float rand01() noexcept { return (nextNoise() + 1.f) * 0.5f; }
@@ -41,8 +41,11 @@ private:
     static Biquad makeBandpass (double f, double q, double sr);
     static Biquad makeLowpass (double f, double q, double sr);
 
-    SoundParams p;
+    // paramètres du preset : lus dans le Program (jamais copiés : une copie alloue sur le fil audio).
+    // Le moteur garantit que le Program vit tant qu'une voix le lit.
+    const SoundParams* prm = nullptr;
     const SampleData* sample = nullptr;
+    bool isFm = false, isModal = false;           // algo du module 2, lu une fois au départ de la note
     double sr = 44100, freq = 440, t = 0;      // t : temps depuis le début de la note (s)
     int note = -1; float velocity = 0;
     bool active = false, released = false;
@@ -69,11 +72,14 @@ private:
     Svf fMid, fSide; double fG = 0, fK = 1.6, fComp = 1, fEnvVal = 0, fEnvAtRelease = 0, relStart = 0, lfoPhase0 = 0; int fCount = 0;
     // limiteur de sécurité de la voix (gain, jamais de saturation)
     float vGain = 1.f;
+    // vol de voix : la dernière sortie de la note volée s'éteint en 3 ms au lieu d'être coupée net (pas de clic)
+    double lastY = 0, lastYs = 0, stealY = 0, stealYs = 0, stealCoef = 0;
     double dcX[2] {}, dcY[2] {}, dcR = 0.999;        // bloqueur de DC (10 Hz) sur mid et side
     double autoStopAt = 1e9;
     // Module 3 : moteur hybride
     HybridCore hyb; bool hybrid = false;
 public:
     bool preview = false;                 // note de pré-écoute (coupée par Stop sans toucher aux notes du DAW)
+    int progSlot = -1;                    // emplacement du Program lu par la note (durée de vie gérée par le moteur)
 };
 }

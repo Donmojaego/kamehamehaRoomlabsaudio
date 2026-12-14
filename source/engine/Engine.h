@@ -4,6 +4,7 @@
 #include <juce_audio_basics/juce_audio_basics.h>
 #include <memory>
 #include <atomic>
+#include <mutex>
 
 namespace kmh
 {
@@ -27,8 +28,12 @@ class Engine
 public:
     static constexpr int maxVoices = 8;
 
+    static constexpr int numProgramSlots = 16;      // > voix + preset courant + preset publié : un emplacement est toujours libre
+
     void prepare (double sampleRate, int maxBlock);
-    void setProgram (std::shared_ptr<const Program> prog, bool keepNotes = false);   // thread message (keepNotes : édition en direct)
+    // fils hors audio uniquement (keepNotes : édition en direct). Ne bloque jamais le fil audio et ne libère jamais
+    // un Program qu'une note lit encore : les anciens sont libérés ici, sur le fil appelant.
+    void setProgram (std::shared_ptr<const Program> prog, bool keepNotes = false);
     // pré-écoute (tiroir d'édition) : une note courte qui s'arrête seule ; Stop ne coupe que la pré-écoute
     void requestPreview (int note) noexcept { previewReq.store (note); }
     void requestPreviewStop() noexcept      { previewStopReq.store (true); }
@@ -51,13 +56,28 @@ private:
     void noteOff (int note);
     void renderVoices (float* mid, float* side, int n);
 
+    void renderBlock (float* L, float* R, const juce::MidiBuffer& midi, int start, int n, bool lastChunk,
+                      float reverb, float delay, float dist, float stutter, float master, double bpm, double ppq, bool playing);
+    void acquireProgram() noexcept;
+
     double sr = 44100, clock = 0;
+    int maxBlock = 512;                       // les blocs plus longs sont rendus en morceaux (aucune allocation)
     std::array<Voice, maxVoices> voices;
     juce::uint64 counter = 0; juce::uint32 seed = 0x1234567;
-    std::vector<float> mono, side;
+    std::vector<float> mono, side, outL, outR;
     FxChain fx;
-    mutable juce::SpinLock progLock;
-    std::shared_ptr<const Program> program, playing, retired;
+
+    // Passage des presets sans verrou ni libération sur le fil audio.
+    // Le fil message possède les shared_ptr (slots) ; le fil audio ne lit que des pointeurs bruts.
+    // Un emplacement n'est réutilisé (donc son Program libéré) que s'il n'est ni publié, ni lu par le fil audio,
+    // ni joué par une note encore active (masque inUse publié par le fil audio à chaque bloc).
+    mutable std::mutex slotWriteLock;                                                    // fils hors audio entre eux
+    std::array<std::shared_ptr<const Program>, numProgramSlots> slots {};
+    std::array<const Program*, numProgramSlots> slotPtr {};
+    std::array<std::atomic<bool>, numProgramSlots> slotKeepNotes {};
+    std::atomic<int> published { -1 }, audioSlot { -1 };
+    std::atomic<juce::uint32> inUse { 0 };
+    const Program* playing = nullptr; int playingSlot = -1;
     std::array<std::atomic<float>, 128> levels {};
     std::atomic<int> numActive { 0 };
     std::atomic<bool> panic { false };
@@ -77,7 +97,8 @@ private:
     void arpNoteOff (int note);
     void arpStep();
     void renderSpan (float* mid, float* side, int n);
-    std::vector<int> arpHeld; float arpVel = 0.8f; int arpIndex = 0, arpDir = 1, arpNote = -1;
+    std::array<int, 128> arpHeld {}; int arpNumHeld = 0; float arpVel = 0.8f;   // touches tenues (ordre joué), sans allocation
+    std::array<int, 128 * 3> arpSeq {}; int arpIndex = 0, arpDir = 1, arpNote = -1;
     double arpToStep = 0, arpToGate = -1, arpStepLen = 0, arpSinceStep = 1e9, curBpm = 120; bool arpActive = false, hostPlaying = false; long long arpCount = 0;
     bool sustainPedal = false; std::array<bool, 128> heldBySustain {};
 };

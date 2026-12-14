@@ -98,7 +98,7 @@ void FxSlots::reset()
 void FxSlots::process (float* L, float* R, int n, const std::array<SlotConfig, 3>& cfg) noexcept
 {
     if (R == nullptr) return;
-    if (tmp.getNumSamples() < n) tmp.setSize (2, n, false, false, true);
+    jassert (n <= tmp.getNumSamples());
     const float gStep = 1.f / (float) (0.02 * sr), mStep = 1.f / (float) (0.03 * sr);
     for (size_t k = 0; k < slots.size(); ++k)
     {
@@ -212,7 +212,7 @@ void FxChain::reset()
     if (os) os->reset();
 }
 
-void FxChain::process (const float* mid, const float* side, juce::AudioBuffer<float>& out, int n,
+void FxChain::process (const float* mid, const float* side, float* L, float* R, int n,
                        float reverb, float delay, float dist, float colour, float stutter, float masterGain,
                        double bpm, double ppq, bool playing)
 {
@@ -233,9 +233,8 @@ void FxChain::process (const float* mid, const float* side, juce::AudioBuffer<fl
     }
     sTail.setTargetValue (tail);
 
-    if (drv.getNumSamples() < n) { drv.setSize (1, n, false, false, true); dArr.resize ((size_t) n); }
-    if (wet.getNumSamples() < n) wet.setSize (2, n, false, false, true);
-    if ((int) dOutL.size() < n) { dOutL.resize ((size_t) n); dOutR.resize ((size_t) n); }
+    // le moteur découpe les blocs à la taille préparée : aucun redimensionnement ici (fil audio)
+    jassert (n <= drv.getNumSamples() && n <= wet.getNumSamples() && n <= (int) dOutL.size());
 
     // ---- 1) l'unique saturation audible : couleur du preset + distorsion, suréchantillonnée ×2
     auto* dv = drv.getWritePointer (0);
@@ -262,8 +261,6 @@ void FxChain::process (const float* mid, const float* side, juce::AudioBuffer<fl
         os->processSamplesDown (sub);
     }
 
-    auto* L = out.getWritePointer (0);
-    auto* R = out.getNumChannels() > 1 ? out.getWritePointer (1) : nullptr;
     auto* wl = wet.getWritePointer (0); auto* wr = wet.getWritePointer (1);
     const int SD = (int) sideDelay.size();
 
@@ -310,8 +307,9 @@ void FxChain::process (const float* mid, const float* side, juce::AudioBuffer<fl
     for (int i = 0; i < n; ++i) { L[i] += wl[i] * 0.35f; if (R) R[i] += wr[i] * 0.35f; }
     if (R)
     {
-        juce::dsp::AudioBlock<float> blk (out); auto sub = blk.getSubBlock (0, (size_t) n).getSubsetChannelBlock (0, 2);
-        comp.process (juce::dsp::ProcessContextReplacing<float> (sub));
+        float* ch[2] { L, R };
+        juce::dsp::AudioBlock<float> blk (ch, 2, (size_t) n);
+        comp.process (juce::dsp::ProcessContextReplacing<float> (blk));
     }
     // niveau de sortie : -1,5 dB fixes, puis le MASTER du compositeur, puis le limiteur true peak (-1 dBTP)
     for (int i = 0; i < n; ++i)

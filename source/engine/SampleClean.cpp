@@ -30,7 +30,16 @@ namespace
             int j = i;
             while (j + 1 < n - 2 && std::abs (x[(size_t) (j + 1)]) >= thr && (x[(size_t) (j + 1)] > 0) == pos) ++j;
             const int run = j - i + 1;
-            if (run >= 3 && run <= 400)
+            // un vrai écrêtage contient un plateau : au moins 3 valeurs identiques (à 1e-5 près) au sommet, où la courbe
+            // arrive avec sa pente. Le sommet naturel d'un son (jamais 3 valeurs identiques au-dessus de ~25 Hz) ou le
+            // plateau d'un carré / d'une impulsion (arrivée par un saut de presque 2·P) ne sont pas des écrêtages
+            double hi = 0;
+            for (int k = i; k <= j; ++k) hi = std::max (hi, std::abs (x[(size_t) k]));
+            int plateau = 0;
+            for (int k = i; k <= j; ++k) if (std::abs (x[(size_t) k]) >= hi - 1e-5 * P) ++plateau;
+            const bool flat = plateau >= 3;
+            const bool edge = std::abs (x[(size_t) i] - x[(size_t) (i - 1)]) > 0.5 * P || std::abs (x[(size_t) (j + 1)] - x[(size_t) j]) > 0.5 * P;
+            if (run >= 3 && run <= 400 && flat && ! edge)
             {
                 for (int k = i; k <= j; ++k)
                 {

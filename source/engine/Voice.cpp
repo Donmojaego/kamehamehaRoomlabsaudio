@@ -67,16 +67,17 @@ Voice::Biquad Voice::makePeak (double f, double q, double gainDb, double sr)
     return b;
 }
 
-void Voice::setupAdditive (const std::vector<Partial>& parts, float scale)
+void Voice::setupAdditive (const Partial* parts, size_t numParts, float scale)
 {
-    float sum = 0; for (auto& q : parts) sum += q.a;
+    const auto& p = *prm;
+    float sum = 0; for (size_t i = 0; i < numParts; ++i) sum += parts[i].a;
     const float norm = scale * velocity / std::pow (sum + 1e-6f, 0.75f);
     const double ny = sr * 0.45;
     percussivePartials = p.isPercussive();
     for (int layer = 0; layer < 2; ++layer)
     {
         const float mix = layer == 0 ? 1.f : p.layerMix;
-        for (size_t i = 0; i < parts.size() && numOsc < (int) osc.size(); ++i)
+        for (size_t i = 0; i < numParts && numOsc < (int) osc.size(); ++i)
         {
             const auto& q = parts[i];
             const double f = freq * q.r;
@@ -101,6 +102,7 @@ void Voice::setupAdditive (const std::vector<Partial>& parts, float scale)
 
 void Voice::setupHidden()
 {
+    const auto& p = *prm;
     numHid = 0;
     float total = 0;
     for (auto& h : p.hidden)
@@ -128,7 +130,13 @@ void Voice::setupHidden()
 void Voice::start (int n, float vel, const SoundParams& params, const SampleData* smp, double sampleRate, juce::uint32 seed, const WaveTable* partials)
 {
     preview = false;
-    p = params; sample = (smp != nullptr && smp->ok()) ? smp : nullptr;
+    // vol d'une note qui sonne encore : sa dernière sortie s'éteint en douceur
+    if (active) { stealY = lastY; stealYs = lastYs; } else stealY = stealYs = 0;
+    stealCoef = std::exp (-1.0 / (0.003 * sampleRate));
+    lastY = lastYs = 0;
+    prm = &params; sample = (smp != nullptr && smp->ok()) ? smp : nullptr;
+    const auto& p = params;
+    isFm = p.module == 2 && p.algo == "fm"; isModal = p.module == 2 && p.algo == "modal";
     sr = sampleRate; note = n; velocity = vel; rng = seed | 1u;
     freq = 440.0 * std::pow (2.0, (n - 69) / 12.0);
     t = 0; active = true; released = false; numOsc = 0; numModes = 0; numHid = 0; granular = false; fmIndexMax = 1e9;
@@ -156,7 +164,7 @@ void Voice::start (int n, float vel, const SoundParams& params, const SampleData
 
     if (p.module == 2)
     {
-        if (p.algo == "modal")
+        if (isModal)
         {
             float sum = 0; for (auto& m : p.modes) sum += m.a; sum += 1e-6f;
             const double ny = sr * 0.45, L = p.exciteLen;
@@ -192,11 +200,10 @@ void Voice::start (int n, float vel, const SoundParams& params, const SampleData
     else
     {
         const bool useSample = p.sampleMode && sample != nullptr;
-        if (! useSample) setupAdditive (p.partials, p.sampleMode ? 0.3f : 0.32f);
+        if (! useSample) setupAdditive (p.partials.data(), p.partials.size(), p.sampleMode ? 0.3f : 0.32f);
         else
         {
-            std::vector<Partial> body (p.partials.begin(), p.partials.begin() + (std::ptrdiff_t) juce::jmin<size_t> (3, p.partials.size()));
-            setupAdditive (body, 0.3f * p.body);
+            setupAdditive (p.partials.data(), juce::jmin<size_t> (3, p.partials.size()), 0.3f * p.body);   // corps : 3 premiers partiels
             granular = true;
             grainRateBase = freq / p.root * sample->rate / sr;
             // somme des grains plafonnée : gain en 1/√(grains superposés)
@@ -224,7 +231,7 @@ void Voice::release (bool fast)
 {
     if (! active) return;
     released = true; inAttack = false;
-    relTime = fast ? 0.03 : p.release;
+    relTime = fast ? 0.03 : prm->release;
     envTarget = 0;
     envCoef = std::exp (-1.0 / (juce::jmax (0.002, relTime / 4.0) * sr));
     fEnvAtRelease = fEnvVal; relStart = t;
@@ -234,6 +241,7 @@ void Voice::release (bool fast)
 
 void Voice::updateFilter (double gt) noexcept
 {
+    const auto& p = *prm;
     // enveloppe de filtre
     if (! released)
     {
@@ -250,6 +258,7 @@ void Voice::updateFilter (double gt) noexcept
 void Voice::spawnGrain()
 {
     if (sample == nullptr) return;
+    const auto& p = *prm;
     for (auto& g : grains)
     {
         if (g.on) continue;
@@ -306,10 +315,11 @@ void Voice::spawnGrain()
 void Voice::render (float* outMid, float* outSide, int numSamples, double blockStartTime)
 {
     if (! active) return;
+    const auto& p = *prm;
     const auto& S = sine();
     const double dt = 1.0 / sr;
     const int srcLen = sample != nullptr ? sample->length : 0;
-    const bool m2 = p.module >= 2, fm = p.module == 2 && p.algo == "fm", modal = p.module == 2 && p.algo == "modal";
+    const bool m2 = p.module >= 2, fm = isFm, modal = isModal;
     const double attackCoefSus = std::exp (-1.0 / (juce::jmax (0.005, p.decay / 3.0) * sr));
     const double endFade = 0.01 * sr;                     // 10 ms avant la fin du sample
     const float* smpLevel = (modal && p.sampleMode && sample != nullptr) ? sample->forRate (smpRate) : nullptr;
@@ -455,6 +465,8 @@ void Voice::render (float* outMid, float* outSide, int numSamples, double blockS
         y *= vGain; ys *= vGain;
         { const double a = y - dcX[0] + dcR * dcY[0]; dcX[0] = y; dcY[0] = a; y = a; }
         { const double a = ys - dcX[1] + dcR * dcY[1]; dcX[1] = ys; dcY[1] = a; ys = a; }
+        lastY = y; lastYs = ys;
+        y += stealY; ys += stealYs; stealY *= stealCoef; stealYs *= stealCoef;
         outMid[i] += (float) y;
         outSide[i] += (float) ys;
         t += dt;

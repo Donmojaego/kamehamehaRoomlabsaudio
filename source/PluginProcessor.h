@@ -4,7 +4,6 @@
 #include "engine/Engine.h"
 #include "library/Library.h"
 #include "RLLicense.h"
-#include <deque>
 
 class KamehamehaProcessor : public juce::AudioProcessor
 {
@@ -29,7 +28,7 @@ public:
     int getNumPrograms() override { return 1; }
     int getCurrentProgram() override { return 0; }
     void setCurrentProgram (int) override {}
-    const juce::String getProgramName (int) override { return {}; }
+    const juce::String getProgramName (int) override { return "Kamehameha"; }   // un nom non vide (VST3 : liste de programmes)
     void changeProgramName (int, const juce::String&) override {}
     void getStateInformation (juce::MemoryBlock& destData) override;
     void setStateInformation (const void* data, int sizeInBytes) override;
@@ -54,7 +53,6 @@ public:
 private:
     juce::var currentPreset;
     bool wasLicensed = true;
-    std::deque<std::shared_ptr<const kmh::Program>> graveyard;
     std::atomic<float>* pReverb = nullptr; std::atomic<float>* pDelay = nullptr; std::atomic<float>* pDist = nullptr;
     std::atomic<float>* pStutter = nullptr; std::atomic<float>* pMaster = nullptr;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (KamehamehaProcessor)
