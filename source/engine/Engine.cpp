@@ -1,3 +1,4 @@
+#include <algorithm>
 #include "Engine.h"
 
 namespace kmh
@@ -22,7 +23,7 @@ void Engine::calibrate (Program& prog)
 {
     // trois notes (do3, do4, do5) : le niveau d'un preset ne dépend pas d'une seule hauteur
     const double rate = 48000.0; const int block = 256, total = (int) (0.8 * rate), win = (int) (0.3 * rate);   // fenêtre 300 ms (proche du « momentary » EBU)
-    double power = 0;
+    double power = 0; float peak = 0.f;
     for (int note : { 48, 60, 72 })
     {
         Voice v;
@@ -37,11 +38,15 @@ void Engine::calibrate (Program& prog)
             e += (double) mid[(size_t) i] * mid[(size_t) i] + (double) side[(size_t) i] * side[(size_t) i];
             if (i >= win) e -= (double) mid[(size_t) (i - win)] * mid[(size_t) (i - win)] + (double) side[(size_t) (i - win)] * side[(size_t) (i - win)];
             if (i >= win - 1) best = juce::jmax (best, e / win);
+            peak = juce::jmax (peak, std::abs (mid[(size_t) i]) + std::abs (side[(size_t) i]));
         }
         power += best / 3.0;
     }
     prog.measured = (float) std::sqrt (juce::jmax (0.0, power));
     prog.trim = prog.measured > 1e-5f ? juce::jlimit (0.35f, 3.f, targetLevel / prog.measured) : 1.f;
+    // 0.5.0 : sons très percussifs (cordes pincées…) : la crête d'une note reste sous -7 dBFS avant effets,
+    // pour qu'un accord ne fasse pas travailler le limiteur (attaques nettes, jamais écrasées)
+    if (peak > 1e-5f) prog.trim = juce::jmax (0.35f, juce::jmin (prog.trim, 0.45f / peak));
 }
 
 void Engine::prepare (double sampleRate, int maxBlock)
@@ -70,7 +75,109 @@ std::shared_ptr<const Program> Engine::getProgram() const
 
 void Engine::allNotesOff() { panic = true; }
 
-void Engine::noteOn (int note, float vel) { startVoice (note, vel, false); }
+void Engine::noteOn (int note, float vel)
+{
+    if (arpActive) { arpNoteOn (note, vel); return; }
+    startVoice (note, vel, false);
+}
+
+// ===================== Arpégiateur (0.5.0) =====================
+// Les touches tenues forment l'accord ; l'arpège avance d'un pas à chaque division du temps de l'hôte
+// (calé sur sa grille quand il joue). Motifs : 0 montant, 1 descendant, 2 aller-retour, 3 aléatoire, 4 ordre joué.
+void Engine::arpNoteOn (int note, float vel)
+{
+    if (std::find (arpHeld.begin(), arpHeld.end(), note) == arpHeld.end()) arpHeld.push_back (note);
+    arpVel = vel;
+    if (arpHeld.size() == 1)
+    {
+        arpIndex = 0; arpDir = 1; arpCount = 0;
+        if (arpSinceStep > arpStepLen * 0.5) { arpToStep = 0; }   // premier pas tout de suite
+    }
+}
+
+void Engine::arpNoteOff (int note)
+{
+    arpHeld.erase (std::remove (arpHeld.begin(), arpHeld.end(), note), arpHeld.end());
+    if (arpHeld.empty() && arpNote >= 0)
+    {
+        for (auto& v : voices) if (v.isActive() && ! v.isReleased() && ! v.preview && v.getNote() == arpNote) v.release (false);
+        arpNote = -1; arpToGate = -1;
+    }
+}
+
+void Engine::arpStep()
+{
+    if (playing == nullptr || arpHeld.empty()) return;
+    const auto& A = playing->params.arp;
+    std::vector<int> base (arpHeld);
+    if (A.pattern != 4) std::sort (base.begin(), base.end());
+    std::vector<int> seq;
+    for (int o = 0; o < A.octaves; ++o) for (int n : base) if (n + 12 * o <= 127) seq.push_back (n + 12 * o);
+    const int N = (int) seq.size();
+    if (N == 0) return;
+    int idx = 0;
+    switch (A.pattern)
+    {
+        case 1: idx = N - 1 - (int) (arpCount % N); break;
+        case 2: { const int per = juce::jmax (1, 2 * N - 2); const int k = (int) (arpCount % per); idx = N == 1 ? 0 : (k < N ? k : per - k); break; }
+        case 3: { seed = seed * 1664525u + 1013904223u; idx = (int) ((seed >> 8) % (juce::uint32) N); break; }
+        default: idx = (int) (arpCount % N); break;
+    }
+    ++arpCount;
+    if (arpNote >= 0) for (auto& v : voices) if (v.isActive() && ! v.isReleased() && ! v.preview && v.getNote() == arpNote) v.release (false);
+    arpNote = seq[(size_t) idx];
+    // accent léger sur le premier pas du temps : l'arpège respire
+    const float accent = (arpCount % (unsigned) A.div) == 1 ? 1.f : 0.86f;
+    startVoice (arpNote, juce::jlimit (0.05f, 1.f, arpVel * accent), false);
+    arpToGate = A.gate * arpStepLen;
+    arpSinceStep = 0;
+}
+
+void Engine::renderSpan (float* mid, float* sd, int n)
+{
+    if (! arpActive) { renderVoices (mid, sd, n); return; }
+    int done = 0, guard = 0;
+    while (done < n && ++guard < 4096)
+    {
+        double next = n - done;
+        if (! arpHeld.empty()) next = juce::jmin (next, juce::jmax (0.0, arpToStep));
+        if (arpToGate >= 0) next = juce::jmin (next, juce::jmax (0.0, arpToGate));
+        const int c = juce::jmin (n - done, (int) std::ceil (next));
+        if (c > 0)
+        {
+            renderVoices (mid + done, sd + done, c); done += c;
+            arpToStep -= c; arpSinceStep += c; if (arpToGate >= 0) arpToGate -= c;
+        }
+        if (arpToGate >= 0 && arpToGate <= 0)
+        {
+            if (arpNote >= 0) for (auto& v : voices) if (v.isActive() && ! v.isReleased() && ! v.preview && v.getNote() == arpNote) v.release (false);
+            arpToGate = -1;
+        }
+        if (! arpHeld.empty() && arpToStep <= 0)
+        {
+            arpStep();
+            // swing : un pas sur deux arrive un peu plus tard
+            const float sw = playing != nullptr ? playing->params.arp.swing : 0.f;
+            arpToStep += arpStepLen * ((arpCount % 2) == 1 ? (1.0 + sw) : (1.0 - sw));
+        }
+        if (arpHeld.empty()) arpToStep = 0;
+    }
+    if (done < n) renderVoices (mid + done, sd + done, n - done);
+}
+
+void Engine::updateEq (const SoundParams& p)
+{
+    auto rbjHp = [&] (double f, double q) { Bq b; const double w0 = 2 * juce::MathConstants<double>::pi * juce::jlimit (10.0, sr * 0.45, f) / sr, al = std::sin (w0) / (2 * q), c = std::cos (w0), a0 = 1 + al;
+                                            b.b0 = (1 + c) / 2 / a0; b.b1 = -(1 + c) / a0; b.b2 = b.b0; b.a1 = -2 * c / a0; b.a2 = (1 - al) / a0; return b; };
+    auto peak = [&] (double f, double q, double g) { Bq b; const double A = std::pow (10.0, g / 40.0), w0 = 2 * juce::MathConstants<double>::pi * juce::jmin (f, sr * 0.45) / sr, al = std::sin (w0) / (2 * q), c = std::cos (w0), a0 = 1 + al / A;
+                                                     b.b0 = (1 + al * A) / a0; b.b1 = -2 * c / a0; b.b2 = (1 - al * A) / a0; b.a1 = -2 * c / a0; b.a2 = (1 - al / A) / a0; return b; };
+    auto shelf = [&] (double f, double g) { Bq b; const double A = std::pow (10.0, g / 40.0), w0 = 2 * juce::MathConstants<double>::pi * juce::jmin (f, sr * 0.45) / sr, c = std::cos (w0), al = std::sin (w0) / 2 * std::sqrt (2.0), sA = 2 * std::sqrt (A) * al;
+                                            const double a0 = (A + 1) - (A - 1) * c + sA;
+                                            b.b0 = A * ((A + 1) + (A - 1) * c + sA) / a0; b.b1 = -2 * A * ((A - 1) + (A + 1) * c) / a0; b.b2 = A * ((A + 1) + (A - 1) * c - sA) / a0;
+                                            b.a1 = 2 * ((A - 1) - (A + 1) * c) / a0; b.a2 = ((A + 1) - (A - 1) * c - sA) / a0; return b; };
+    const Bq h = rbjHp (p.eqHp, 0.65), m = peak (320.0, 0.9, p.eqMud), a = shelf (9000.0, p.eqAir);
+    for (int c = 0; c < 2; ++c) { eqHp[c].setFrom (h); eqMud[c].setFrom (m); eqAir[c].setFrom (a); }
+}
 
 Voice* Engine::startVoice (int note, float vel, bool preview)
 {
@@ -95,6 +202,7 @@ Voice* Engine::startVoice (int note, float vel, bool preview)
 
 void Engine::noteOff (int note)
 {
+    if (arpActive && ! sustainPedal) { arpNoteOff (note); return; }
     if (sustainPedal) { heldBySustain[(size_t) note] = true; return; }
     for (auto& v : voices) if (v.isActive() && ! v.isReleased() && ! v.preview && v.getNote() == note) v.release (false);
 }
@@ -116,7 +224,29 @@ void Engine::render (juce::AudioBuffer<float>& out, const juce::MidiBuffer& midi
             playing = program;
         }
     }
-    if (panic.exchange (false)) for (auto& v : voices) v.release (true);
+    if (panic.exchange (false)) { for (auto& v : voices) v.release (true); arpHeld.clear(); arpNote = -1; arpToGate = -1; }
+    // arpégiateur : actif selon le preset ; pas calé sur le tempo (et la grille) de l'hôte
+    {
+        const bool want = playing != nullptr && playing->params.arp.on;
+        if (want != arpActive) { arpHeld.clear(); if (arpNote >= 0) for (auto& v : voices) if (v.getNote() == arpNote) v.release (false); arpNote = -1; arpToGate = -1; arpActive = want; }
+        curBpm = juce::jlimit (40.0, 300.0, bpm > 0 ? bpm : 120.0);
+        if (arpActive)
+        {
+            const int div = playing->params.arp.div;
+            arpStepLen = sr * 60.0 / curBpm / div;
+            if (isPlaying && ! arpHeld.empty())
+            {
+                // recalage sur la grille de l'hôte (sans double déclenchement au bord d'un bloc)
+                const double stepPos = ppq * div, fr = stepPos - std::floor (stepPos);
+                double to = (fr < 1e-9 ? 0.0 : (1.0 - fr)) * arpStepLen;
+                if (to < 0.5 && arpSinceStep < arpStepLen * 0.5) to += arpStepLen;
+                if (std::abs (to - arpToStep) > 2.0) arpToStep = to;
+            }
+        }
+        hostPlaying = isPlaying;
+    }
+    // finition du son : recalculée quand le preset change
+    if (playing != nullptr && eqFor != playing.get()) { updateEq (playing->params); eqFor = playing.get(); }
     // pré-écoute : une nouvelle remplace la précédente ; elle se relâche seule, sa queue est bornée ; Stop ne touche qu'elle
     {
         const int pn = previewReq.exchange (-1);
@@ -146,7 +276,7 @@ void Engine::render (juce::AudioBuffer<float>& out, const juce::MidiBuffer& midi
     {
         const auto m = meta.getMessage();
         const int at = juce::jlimit (0, numSamples, meta.samplePosition);
-        if (at > pos) { renderVoices (mono.data() + pos, side.data() + pos, at - pos); pos = at; }
+        if (at > pos) { renderSpan (mono.data() + pos, side.data() + pos, at - pos); pos = at; }
         if (m.isNoteOn()) noteOn (m.getNoteNumber(), juce::jlimit (0.05f, 1.f, m.getFloatVelocity()));
         else if (m.isNoteOff()) noteOff (m.getNoteNumber());
         else if (m.isSustainPedalOn()) sustainPedal = true;
@@ -157,7 +287,7 @@ void Engine::render (juce::AudioBuffer<float>& out, const juce::MidiBuffer& midi
         }
         else if (m.isAllNotesOff() || m.isAllSoundOff()) for (auto& v : voices) v.release (true);
     }
-    if (pos < numSamples) renderVoices (mono.data() + pos, side.data() + pos, numSamples - pos);
+    if (pos < numSamples) renderSpan (mono.data() + pos, side.data() + pos, numSamples - pos);
 
     for (int i = 0; i < numSamples; ++i)
     {
@@ -166,7 +296,12 @@ void Engine::render (juce::AudioBuffer<float>& out, const juce::MidiBuffer& midi
     }
     // gain automatique du preset (lissé quand on change de preset)
     sTrim.setTargetValue (playing != nullptr ? playing->trim : 1.f);
-    for (int i = 0; i < numSamples; ++i) { const float g = sTrim.getNextValue(); mono[(size_t) i] *= g; side[(size_t) i] *= g; }
+    for (int i = 0; i < numSamples; ++i)
+    {
+        const float g = sTrim.getNextValue();
+        mono[(size_t) i] = eqAir[0].run (eqMud[0].run (eqHp[0].run (mono[(size_t) i] * g)));
+        side[(size_t) i] = eqAir[1].run (eqMud[1].run (eqHp[1].run (side[(size_t) i] * g)));
+    }
     // couleur du preset (ancienne saturation par voix) : fusionnée dans l'unique étage de saturation du bus
     const float colour = playing != nullptr ? playing->params.sat : 0.f;
     for (size_t k = 0; k < fx.slotCfg.size(); ++k)
@@ -175,6 +310,7 @@ void Engine::render (juce::AudioBuffer<float>& out, const juce::MidiBuffer& midi
         if (playing != nullptr) { const auto& sl = playing->params.slots[k]; c.type = sl.type; c.on = sl.on; c.mix = sl.mix; c.p1 = sl.p1; c.p2 = sl.p2; }
         else c.on = false;
     }
+    fx.tail = playing != nullptr ? playing->params.tail : 0.6f;
     fx.process (mono.data(), side.data(), out, numSamples, reverb, delay, dist, colour, stutter, master, bpm, ppq, isPlaying);
 
     // niveaux par note pour l'interface (orbe, touches)

@@ -65,6 +65,7 @@ public:
                   float reverb, float delay, float dist, float colour, float stutter, float masterGain,
                   double bpm, double ppqAtStart, bool playing);
     std::array<SlotConfig, 3> slotCfg {};      // emplacements du preset en cours (écrits par le moteur)
+    float tail = 0.6f;                         // 0.5.0 : longueur des queues (reverb / delay) décidée par le preset
     int getLatencySamples() const noexcept { return latency; }
 
 private:
@@ -80,7 +81,7 @@ private:
     TruePeakLimiter limiter;
     FxSlots fxSlots;
     std::vector<float> dOutL, dOutR;
-    double stutPhase = 0;
+    double stutPhase = 0; float tailSet = -1.f; juce::SmoothedValue<float> sTail { 0.6f };
     int latency = 0;
 };
 }

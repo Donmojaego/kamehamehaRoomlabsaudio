@@ -26,6 +26,21 @@ Le bouton rond en bas à droite change l'apparence : Bleu, Rouge, Manga.
 Paramètres : fenêtre d'analyse, module (M1 granulaire + additif, M2 FM / modal),
 répartition du tirage aléatoire, variation des régénérations, nettoyage de la bibliothèque.
 
+NOUVEAU DANS LA 0.5.0
+- Plus de variété : 10 familles au lieu de 6. En plus de sub, basse, pluck, lead, pad et keys :
+  cordes (ensemble, solo, pizzicato), vents électroniques (sax, flûte, cuivres),
+  instruments spéciaux (kalimba, steel drum, boîte à musique, sitar, chœur) et arpèges.
+  Deux clics sur Générer ne donnent plus deux fois la même famille d'affilée.
+- Cordes pincées réalistes (guitare, harpe, pizz, sitar) : vraie corde simulée, juste au cent près.
+- Arpégiateur calé sur le tempo du DAW : tiens un accord, l'arpège joue (vitesse, motif,
+  octaves et durée réglables dans le tiroir d'édition, onglet Effets).
+- Sons plus nets : lecture des formes d'onde en interpolation cubique, finition de mixage
+  par preset (coupe-grave, creux bas-médium, brillance).
+- Samples plus doux : grains alignés sur la forme d'onde (moins de craquements quand le son
+  est étiré), grave maîtrisé, aigus adoucis, dispersion resserrée pour les sons tonals.
+- Queues plus courtes pour les plucks, keys, basses et arpèges ; les nappes et cordes gardent
+  des queues longues (réglage « Queue » dans le tiroir d'édition).
+
 NOUVEAU DANS LA 0.4.0
 - Module 3 « hybride » : un moteur de synthèse à tables d'ondes et modulation de phase, sans sample
   ni banque de sons. Oscillateurs A et B (B peut moduler A même muet), sub mono, jusqu'à 4 renforts

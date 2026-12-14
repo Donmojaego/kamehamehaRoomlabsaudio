@@ -52,6 +52,21 @@ Voice::Biquad Voice::makeLowpass (double f, double q, double sr)
     return b;
 }
 
+Voice::Biquad Voice::makeHighpass (double f, double q, double sr)
+{
+    Biquad b; const double w0 = twoPi * juce::jlimit (5.0, sr * 0.45, f) / sr, alpha = std::sin (w0) / (2.0 * q), c = std::cos (w0), a0 = 1.0 + alpha;
+    b.b0 = (1 + c) / 2 / a0; b.b1 = -(1 + c) / a0; b.b2 = (1 + c) / 2 / a0; b.a1 = -2 * c / a0; b.a2 = (1 - alpha) / a0;
+    return b;
+}
+
+Voice::Biquad Voice::makePeak (double f, double q, double gainDb, double sr)
+{
+    Biquad b; const double A = std::pow (10.0, gainDb / 40.0), w0 = twoPi * juce::jmin (f, sr * 0.45) / sr, alpha = std::sin (w0) / (2.0 * q), c = std::cos (w0);
+    const double a0 = 1 + alpha / A;
+    b.b0 = (1 + alpha * A) / a0; b.b1 = -2 * c / a0; b.b2 = (1 - alpha * A) / a0; b.a1 = -2 * c / a0; b.a2 = (1 - alpha / A) / a0;
+    return b;
+}
+
 void Voice::setupAdditive (const std::vector<Partial>& parts, float scale)
 {
     float sum = 0; for (auto& q : parts) sum += q.a;
@@ -185,8 +200,20 @@ void Voice::start (int n, float vel, const SoundParams& params, const SampleData
             granular = true;
             grainRateBase = freq / p.root * sample->rate / sr;
             // somme des grains plafonnée : gain en 1/√(grains superposés)
-            grainAmp = 1.4f * vel / std::sqrt (juce::jmax (1.f, p.density * p.grain));   // sample normalisé à -18 dBFS RMS
-            nextGrainIn = 0; grainEndAt = 1e9;
+            // 0.5.0 : grains alignés (en partie cohérents)
+            const float ov = juce::jmax (1.f, p.density * p.grain);
+            grainAmp = 1.4f * vel / std::pow (juce::jmax (1.f, 0.5f * ov), 0.75f);   // entre somme cohérente (1/N) et aléatoire (1/√N)
+            nextGrainIn = 0; grainEndAt = 1e9; lastGrain = -1;
+            srcPeriod = p.root > 25.f && p.root < 3000.f ? sample->rate / p.root : 0.0;
+            // finition du sample : coupe-grave sous la note (le grave ne déborde plus), creux doux à 3,2 kHz
+            // (moins d'accroche) et passe-bas à 13 kHz (aigus soyeux, pas de grésillement)
+            const double hpF = juce::jlimit (22.0, 120.0, freq * 0.42);
+            for (int c = 0; c < 2; ++c)
+            {
+                gHp[c] = makeHighpass (hpF, 0.55, sr);
+                gBell[c] = makePeak (3200.0, 0.8, -2.5, sr);
+                gLp[c] = makeLowpass (13000.0, 0.6, sr);
+            }
         }
         autoStopAt = p.isPercussive() ? p.attack + p.decay * 4.0 + 1.0 : 1e9;
     }
@@ -226,10 +253,14 @@ void Voice::spawnGrain()
     for (auto& g : grains)
     {
         if (g.on) continue;
-        double rate = grainRateBase * centsToRatio ((rand01() * 2 - 1) * p.jitter);
+        // désaccord entre grains plafonné pour les sons tonals (au-delà, les grains se battent et le son « frise »)
+        const double jit = srcPeriod > 0 ? juce::jmin ((double) p.jitter, 4.0) : (double) p.jitter;
+        double rate = grainRateBase * centsToRatio ((rand01() * 2 - 1) * jit);
         rate = juce::jlimit (0.0625, 4.0, rate);                           // +2 octaves au maximum
         const double gs = p.grain * (0.8 + rand01() * 0.4);
-        double pos = p.pos + std::sin (t * p.driftRate * twoPi) * p.drift + (rand01() * 2 - 1) * p.spray;
+        // sons tonals : dispersion resserrée (des grains pris trop loin les uns des autres changent de timbre à chaque grain → son rugueux)
+        const double spr = srcPeriod > 0 ? p.spray * 0.45 : (double) p.spray;
+        double pos = p.pos + std::sin (t * p.driftRate * twoPi) * p.drift + (rand01() * 2 - 1) * spr;
         pos = juce::jlimit (0.0, 1.0, pos);
         const double srcLen = sample->length;
         const int len = juce::jmax (16, (int) (gs * sr));
@@ -240,7 +271,34 @@ void Voice::spawnGrain()
         g.rate = rate; g.len = len; g.age = 0; g.amp = grainAmp;
         g.pan = (rand01() * 2 - 1) * p.grainPan;
         g.src = sample->forRate (rate);                                   // niveau filtré adapté à la transposition
+        // 0.5.0 — alignement WSOLA : le nouveau grain démarre là où sa forme d'onde ressemble le plus à la suite
+        // naturelle du grain précédent (recherche sur ± une demi-période) → plus d'annulations de phase,
+        // plus de « craquements » ni de son qui grésille quand on étire le sample.
+        if (! g.rev && lastGrain >= 0 && grains[(size_t) lastGrain].on && ! grains[(size_t) lastGrain].rev)
+        {
+            const auto& pr = grains[(size_t) lastGrain];
+            const double half = srcPeriod > 0 ? juce::jmin (srcPeriod * 0.5, 600.0) : 160.0;
+            const int cand = 24, win = 40;
+            const double stepC = 2.0 * half / cand, stepW = juce::jmax (1.0, rate * 1.5);
+            double best = -1e30, bestOff = 0;
+            for (int c = 0; c <= cand; ++c)
+            {
+                const double off = -half + c * stepC, st = g.pos + off;
+                if (st < 2 || st + win * stepW > srcLen - 4 || pr.pos + win * stepW > srcLen - 4) continue;
+                double acc = 0, e = 1e-9;
+                for (int j = 0; j < win; ++j)
+                {
+                    const float a = SampleData::read (g.src, (int) srcLen, st + j * stepW);
+                    const float b = SampleData::read (g.src, (int) srcLen, pr.pos + j * stepW);
+                    acc += (double) a * b; e += (double) a * a;
+                }
+                const double score = acc / std::sqrt (e);
+                if (score > best) { best = score; bestOff = off; }
+            }
+            g.pos = juce::jlimit (2.0, juce::jmax (2.0, srcLen - need - 4), g.pos + bestOff);
+        }
         g.on = true;
+        lastGrain = (int) (&g - grains.data());
         return;
     }
 }
@@ -255,7 +313,7 @@ void Voice::render (float* outMid, float* outSide, int numSamples, double blockS
     const double attackCoefSus = std::exp (-1.0 / (juce::jmax (0.005, p.decay / 3.0) * sr));
     const double endFade = 0.01 * sr;                     // 10 ms avant la fin du sample
     const float* smpLevel = (modal && p.sampleMode && sample != nullptr) ? sample->forRate (smpRate) : nullptr;
-    const float limThr = 0.7f, limRel = (float) std::exp (-1.0 / (0.08 * sr)), limAtk = (float) std::exp (-1.0 / (0.0005 * sr));
+    const float limThr = 0.7f, limRel = (float) std::exp (-1.0 / (0.08 * sr)), limAtk = (float) std::exp (-1.0 / (0.003 * sr));   // 3 ms : plus de grésillement de gain
 
     for (int i = 0; i < numSamples; ++i)
     {
@@ -289,10 +347,11 @@ void Voice::render (float* outMid, float* outSide, int numSamples, double blockS
         }
         if (granular && sample != nullptr)
         {
+            double gs = 0, gsd = 0;
             if (t < grainEndAt)
             {
                 nextGrainIn -= dt;
-                while (nextGrainIn <= 0) { spawnGrain(); nextGrainIn += (1.0 / p.density) * (0.7 + rand01() * 0.6); }
+                while (nextGrainIn <= 0) { spawnGrain(); nextGrainIn += (1.0 / p.density) * (0.9 + rand01() * 0.2); }   // espacement régulier : pas de vibration de niveau
             }
             for (auto& g : grains)
             {
@@ -303,9 +362,12 @@ void Voice::render (float* outMid, float* outSide, int numSamples, double blockS
                 const float w = 0.5f - 0.5f * S ((double) g.age / g.len + 0.25);
                 const float fe = (float) juce::jmin (1.0, remaining / endFade);
                 const float v = SampleData::read (g.src, srcLen, g.pos) * w * fe * g.amp;
-                s += v; sd += v * g.pan * 0.7f;
+                gs += v; gsd += v * g.pan * 0.7f;
                 g.pos += g.rev ? -g.rate : g.rate; ++g.age;
             }
+            gs = gLp[0].process (gBell[0].process (gHp[0].process (gs)));
+            gsd = gLp[1].process (gBell[1].process (gHp[1].process (gsd)));
+            s += gs; sd += gsd;
         }
         if (hybrid) { float hm = 0, hs = 0; hyb.process (t, gt, hm, hs); s += hm; sd += hs; }
         if (fm)

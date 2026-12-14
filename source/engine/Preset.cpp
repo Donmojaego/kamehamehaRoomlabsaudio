@@ -239,6 +239,13 @@ SoundParams SoundParams::fromVar (const juce::var& p)
         const auto un = hv.getProperty ("uni", {});
         s.hyb.uniVoices = juce::jlimit (1, 5, (int) num (un, "n", 1.f)) | 1;
         s.hyb.uniDetune = juce::jlimit (0.f, 40.f, num (un, "det", 0.f)); s.hyb.uniWidth = juce::jlimit (0.f, 1.f, num (un, "w", 0.f));
+        s.hyb.lfoDelay = juce::jlimit (0.f, 4.f, num (lf, "delay", 0.f));
+        const auto kv = hv.getProperty ("ks", {});
+        s.hyb.ksLvl = juce::jlimit (0.f, 1.5f, num (kv, "lvl", 0.f)); s.hyb.ksDecay = juce::jlimit (0.05f, 12.f, num (kv, "dec", 1.5f));
+        s.hyb.ksBright = juce::jlimit (0.f, 1.f, num (kv, "bright", 0.5f)); s.hyb.ksPick = juce::jlimit (0.02f, 0.5f, num (kv, "pick", 0.2f));
+        const auto fo = hv.getProperty ("form", {});
+        s.hyb.formMix = juce::jlimit (0.f, 1.f, num (fo, "mix", 0.f)); s.hyb.formVowel = juce::jlimit (0.f, 4.f, num (fo, "v", 0.f));
+        s.hyb.formQ = juce::jlimit (1.5f, 20.f, num (fo, "q", 6.f));
         s.hyb.usesPartials = s.hyb.a.wave == wPartials || s.hyb.a.wave2 == wPartials || s.hyb.b.wave == wPartials;
     }
     if (auto* sa = p.getProperty ("slots", juce::var()).getArray())
@@ -261,6 +268,25 @@ SoundParams SoundParams::fromVar (const juce::var& p)
     s.exciteTone = juce::jlimit (200.f, 18000.f, num (p, "exciteTone", 4000.f));
     s.bow = juce::jlimit (0.f, 1.f, num (p, "bow", 0.f));
 
+    if (auto* ao = p.getProperty ("arp", juce::var()).getDynamicObject())
+    {
+        const juce::var av (ao);
+        s.arp.on = (bool) av.getProperty ("on", false);
+        const int dv = (int) num (av, "div", 4.f);
+        s.arp.div = (dv == 2 || dv == 3 || dv == 4 || dv == 6 || dv == 8) ? dv : 4;   // pas par temps (6 = triolets de double)
+        s.arp.pattern = juce::jlimit (0, 4, (int) num (av, "pat", 0.f));
+        s.arp.octaves = juce::jlimit (1, 3, (int) num (av, "oct", 1.f));
+        s.arp.gate = juce::jlimit (0.1f, 0.95f, num (av, "gate", 0.6f));
+        s.arp.swing = juce::jlimit (0.f, 0.4f, num (av, "swing", 0.f));
+    }
+    if (auto* eo = p.getProperty ("eq", juce::var()).getDynamicObject())
+    {
+        const juce::var ev (eo);
+        s.eqHp = juce::jlimit (15.f, 400.f, num (ev, "hp", 20.f));
+        s.eqMud = juce::jlimit (-6.f, 0.f, num (ev, "mud", 0.f));
+        s.eqAir = juce::jlimit (-4.f, 3.f, num (ev, "air", 0.f));
+    }
+    s.tail = juce::jlimit (0.f, 1.f, num (p, "tail", 0.6f));
     const auto fx = p.getProperty ("fx", juce::var());
     s.fxReverb = num (fx, "reverb", 0.4f); s.fxDelay = num (fx, "delay", 0.2f);
     s.fxDist = num (fx, "dist", 0.f);      s.fxStutter = num (fx, "stutter", 0.f);

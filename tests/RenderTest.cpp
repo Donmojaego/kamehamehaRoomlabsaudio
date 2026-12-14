@@ -315,7 +315,7 @@ int main (int argc, char** argv)
     md << "\n## 5. Oscillateurs cachés\n";
     std::cout << "== 5. Oscillateurs cachés" << std::endl; report.replaceWithText (md);
     {
-        int n = 0; float worstUp = -100;
+        int n = 0; float worstUp = -100; juce::String worstHid;
         for (auto& f : files)
         {
             auto pr = juce::JSON::parse (f);
@@ -330,10 +330,11 @@ int main (int argc, char** argv)
             if (smp.getNumSamples() > 0) std::memcpy (smp.getWritePointer (0), mb.getData(), mb.getSize());
             p2.loadPreset (p2.library.save (pr, smp.getNumSamples() > 0 ? &smp : nullptr, 44100), true);
             auto off = play (p2, { { 48 }, { 72 } }, 1.0, 0.3, sr, 256, cpu);
-            worstUp = juce::jmax (worstUp, juce::Decibels::gainToDecibels (rmsOf (on) / juce::jmax (1e-9f, rmsOf (off))));
+            const float up = juce::Decibels::gainToDecibels (rmsOf (on) / juce::jmax (1e-9f, rmsOf (off)));
+            if (up > worstUp) { worstUp = up; worstHid = f.getFileNameWithoutExtension(); }
             ++n;
         }
-        check (n > 0 && worstUp < 3.f, juce::String (n) + " presets avec couches cachées : hausse de niveau max "_u + juce::String (worstUp, 1) + " dB (< 3 dB, pas de saturation recréée)"_u);
+        check (n > 0 && worstUp < 3.f, juce::String (n) + " presets avec couches cachées : hausse de niveau max "_u + juce::String (worstUp, 1) + " dB (< 3 dB, pas de saturation recréée) — "_u + worstHid);
     }
 
     // ---------- 6) anciens presets 0.2.0 (anciennes sessions)
@@ -439,11 +440,15 @@ int main (int argc, char** argv)
             pr.getProperty ("params", {}).getDynamicObject()->setProperty ("slots", juce::var (juce::Array<juce::var>()));
             // unisson coupé pour la mesure : on vérifie la voix centrale (les voix latérales sont désaccordées exprès, symétriquement)
             if (auto* u = pr.getProperty ("params", {}).getProperty ("hyb", {}).getProperty ("uni", {}).getDynamicObject()) u->setProperty ("n", 1);
+            // vibrato coupé aussi (il décale la hauteur mesurée selon l'instant) ; l'octave choisie pour A est la note attendue
+            if (auto* l = pr.getProperty ("params", {}).getProperty ("hyb", {}).getProperty ("lfo", {}).getDynamicObject()) l->setProperty ("vib", 0);
+            if (auto* a = pr.getProperty ("params", {}).getProperty ("arp", {}).getDynamicObject()) a->setProperty ("on", 0);   // une note tenue, sans arpège
+            const int aOct = (int) pr.getProperty ("params", {}).getProperty ("hyb", {}).getProperty ("a", {}).getProperty ("oct", 0);
             proc.loadPreset (proc.library.save (pr, nullptr, 44100), true);
             for (int n : { 48, 50, 52, 53, 55, 57, 59, 60, 62, 64, 65, 67, 69, 71, 72, 74, 76, 77, 79, 81, 83, 84 })
             {
                 double cpu = 0; auto r = play (proc, { { n } }, 1.1, 0.05, sr, 512, cpu, 100);
-                const double want = 440.0 * std::pow (2.0, (n - 69) / 12.0);
+                const double want = 440.0 * std::pow (2.0, (n - 69) / 12.0 + aOct);
                 const double got = peakNear (r, (int) (0.35 * sr), sr, want);
                 if (wavDir != juce::File() && n == 60)
                 {

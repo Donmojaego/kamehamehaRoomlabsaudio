@@ -180,11 +180,18 @@ function generate(f,sel,seed,modSel,w1,opts){opts=opts||{};const r=mulberry(seed
 // ---------- 0.4.0 : Module 3, moteur hybride wavetable + modulation de phase ----------
 // Formes : 0 sinus, 1 triangle, 2 scie, 3 carré, 4 pulse, 5 orgue, 6 brillant, 7 creux, 8 verre, 99 = forme tirée du son déposé
 const W={sine:0,tri:1,saw:2,square:3,pulse:4,organ:5,bright:6,hollow:7,glass:8,partials:99};
-const FAMILIES=["sub","basse","pluck","lead","pad","keys"];
-const FAMILY_TIMBRE={sub:"Bass",basse:"Bass",pluck:"Pluck",lead:"Lead",pad:"Pad",keys:"Keys"};
-const TIMBRE_FAMILIES={Bass:["basse","sub"],Pluck:["pluck"],Bell:["pluck","keys"],Keys:["keys"],Pad:["pad"],Texture:["pad"],Lead:["lead"],Nova:FAMILIES};
+// 0.5.0 : 10 familles — cordes, vents (sax électronique, flûte, cuivres), instruments spéciaux et arpèges en plus
+const FAMILIES=["sub","basse","pluck","lead","pad","keys","cordes","vent","special","arp"];
+const FAMILY_TIMBRE={sub:"Bass",basse:"Bass",pluck:"Pluck",lead:"Lead",pad:"Pad",keys:"Keys",cordes:"Pad",vent:"Lead",special:"Bell",arp:"Pluck"};
+const TIMBRE_FAMILIES={Bass:["basse","sub"],Pluck:["pluck","special","arp"],Bell:["pluck","keys","special"],Keys:["keys","arp"],Pad:["pad","cordes"],Texture:["pad","cordes","special"],Lead:["lead","vent"],Nova:FAMILIES};
+// longueur des queues (reverb / delay) et finition (coupe-grave Hz, creux bas-médium dB, brillance dB) par famille
+const TAIL={sub:0.15,basse:0.2,pluck:0.3,keys:0.35,lead:0.42,special:0.35,arp:0.3,vent:0.45,cordes:0.72,pad:0.88};
+const EQF={sub:[18,0,0],basse:[28,-1,0],pluck:[95,-1.5,1],lead:[110,-1.5,1],pad:[80,-2,1.5],keys:[60,-1.5,0.5],cordes:[75,-2,1],vent:[120,-1.5,0.5],special:[110,-1,1],arp:[110,-1.5,1]};
+function polish(p,fam,r){const e=EQF[fam]||EQF.keys;p.tail=+Math.min(1,Math.max(0,(TAIL[fam]??0.4)+rr(r,-0.07,0.07))).toFixed(2);
+  p.eq={hp:Math.round(e[0]*rr(r,0.85,1.2)),mud:+Math.min(0,e[1]+rr(r,-0.6,0.6)).toFixed(1),air:+(e[2]+rr(r,-0.5,0.5)).toFixed(1)}}
 // effets compatibles par famille (les emplacements tirent de 0 à 3 effets, avec une vraie chance de son sec)
-const SLOT_OK={sub:[],basse:["chorus"],pluck:["chorus","doubler","room","flanger"],lead:["chorus","doubler","flanger","room"],pad:["chorus","flanger","room","doubler"],keys:["chorus","room","doubler"]};
+const SLOT_OK={sub:[],basse:["chorus"],pluck:["chorus","doubler","room","flanger"],lead:["chorus","doubler","flanger","room"],pad:["chorus","flanger","room","doubler"],keys:["chorus","room","doubler"],
+  cordes:["chorus","room","doubler"],vent:["chorus","room","doubler"],special:["room","chorus","flanger"],arp:["chorus","doubler","flanger","room"]};
 function pick(r,a){return a[Math.floor(r()*a.length)]}
 function osc(o){return Object.assign({on:1,w:0,w2:0,m:0,oct:0,fine:0,ratio:1,lvl:0,pm:0},o)}
 function adsr(r,a,d,s,rel){return{attack:+rr(r,a[0],a[1]).toFixed(3),decay:+rr(r,d[0],d[1]).toFixed(3),sustain:+(s[0]===s[1]?s[0]:rr(r,s[0],s[1])).toFixed(2),release:+rr(r,rel[0],rel[1]).toFixed(3)}}
@@ -216,19 +223,23 @@ const RECIPES={
   // recette de départ demandée : sinusoïde accordée + modulateur à 2×, profondeur qui retombe après l'attaque (le « ting »)
   {id:"pluck_metal",b:(r,f)=>({hyb:{a:osc({w:W.sine,lvl:1}),b:osc({w:W.sine,ratio:2,lvl:0,pm:+rr(r,3,6).toFixed(2)}),
      menv:{a:0.001,d:+rr(r,0.06,0.25).toFixed(3),s:+rr(r,0,0.1).toFixed(2),r:0.2}},
-     env:adsr(r,[0.001,0.004],[0.4,1.3],[0,0],[0.3,0.9]),cut:[5000,14000],res:[0.6,0.8],fEnv:[0,0.5]})},
+     env:adsr(r,[0.001,0.004],[0.4,1.1],[0,0],[0.18,0.45]),cut:[5000,14000],res:[0.6,0.8],fEnv:[0,0.5]})},
   {id:"pluck_verre",b:(r,f)=>({hyb:{a:osc({w:W.glass,lvl:1}),b:osc({w:W.sine,ratio:pick(r,[3,4,5]),lvl:0,pm:+rr(r,1,3).toFixed(2)}),menv:{a:0.001,d:+rr(r,0.04,0.15).toFixed(3),s:0,r:0.2},
      x:[{role:"attack",w:W.sine,ratio:pick(r,[7,9,11]),lvl:+rr(r,0.1,0.25).toFixed(2),dec:+rr(r,0.01,0.04).toFixed(3)}]},
-     env:adsr(r,[0.001,0.003],[0.8,2.5],[0,0],[0.5,1.5]),cut:[6000,16000],res:[0.6,0.8],fEnv:[0,0.4]})},
+     env:adsr(r,[0.001,0.003],[0.7,1.8],[0,0],[0.3,0.7]),cut:[6000,16000],res:[0.6,0.8],fEnv:[0,0.4]})},
   {id:"pluck_cordes",b:(r,f)=>({hyb:{a:osc({w:W.saw,w2:W.tri,m:0,lvl:1}),morphEnv:-0.7,menv:{a:0.001,d:+rr(r,0.1,0.4).toFixed(3),s:0,r:0.2},
      x:r()<0.4?[{role:"octave",w:W.tri,oct:1,lvl:+rr(r,0.1,0.2).toFixed(2)}]:[]},
-     env:adsr(r,[0.001,0.004],[0.3,1],[0,0],[0.2,0.6]),cut:[700,2500],res:[0.8,1.3],fEnv:[2,3.5],fDec:[0.08,0.3],fSus:[0,0.1]})},
+     env:adsr(r,[0.001,0.004],[0.3,0.9],[0,0],[0.12,0.35]),cut:[700,2500],res:[0.8,1.3],fEnv:[2,3.5],fDec:[0.08,0.3],fSus:[0,0.1]})},
+  {id:"pluck_guitare",b:(r,f)=>({hyb:{a:osc({w:W.tri,lvl:0.15}),ks:{lvl:1,dec:+rr(r,1.5,3.2).toFixed(2),bright:+rr(r,0.4,0.7).toFixed(2),pick:+rr(r,0.1,0.25).toFixed(2)},form:{mix:0.18,v:3,q:3}},
+     env:adsr(r,[0.001,0.002],[2,3.5],[0,0],[0.15,0.35]),cut:[3500,9000],res:[0.6,0.8],fEnv:[0,0.4]})},
+  {id:"pluck_harpe",b:(r,f)=>({hyb:{a:osc({w:W.sine,lvl:0.3}),ks:{lvl:1,dec:+rr(r,2,3.5).toFixed(2),bright:+rr(r,0.6,0.85).toFixed(2),pick:+rr(r,0.35,0.5).toFixed(2)}},
+     env:adsr(r,[0.001,0.002],[2.5,4],[0,0],[0.25,0.5]),cut:[5000,12000],res:[0.6,0.8],fEnv:[0,0.3]})},
   {id:"pluck_partiels",b:(r,f)=>({hyb:{a:osc({w:W.partials,w2:W.sine,m:0,lvl:1}),morphEnv:0.5,menv:{a:0.001,d:+rr(r,0.2,0.6).toFixed(3),s:0.3,r:0.3},
      x:[{role:"attack",w:W.sine,ratio:pick(r,[4,6,8]),lvl:+rr(r,0.1,0.2).toFixed(2),dec:+rr(r,0.005,0.02).toFixed(3)}]},
-     env:adsr(r,[0.001,0.005],[0.4,1.5],[0,0],[0.3,1]),cut:[2500,9000],res:[0.6,1],fEnv:[0.5,2],fDec:[0.1,0.5],fSus:[0,0.2]})}],
+     env:adsr(r,[0.001,0.005],[0.4,1.2],[0,0],[0.2,0.5]),cut:[2500,9000],res:[0.6,1],fEnv:[0.5,2],fDec:[0.1,0.5],fSus:[0,0.2]})}],
  lead:[
   {id:"lead_scie",b:(r,f)=>({hyb:{a:osc({w:W.saw,lvl:1}),uni:{n:3,det:+rr(r,5,12).toFixed(1),w:+rr(r,0.4,0.8).toFixed(2)},lfo:{rate:+rr(r,4.5,6).toFixed(2),vib:+rr(r,4,12).toFixed(1)}},
-     env:adsr(r,[0.005,0.03],[0.3,0.8],[0.6,0.9],[0.15,0.5]),cut:[1200,4000],res:[0.9,1.6],fEnv:[0.5,2],fDec:[0.2,0.6],fSus:[0.3,0.6]})},
+     env:adsr(r,[0.005,0.03],[0.3,0.8],[0.6,0.9],[0.12,0.35]),cut:[1200,4000],res:[0.9,1.6],fEnv:[0.5,2],fDec:[0.2,0.6],fSus:[0.3,0.6]})},
   {id:"lead_pwm",b:(r,f)=>({hyb:{a:osc({w:W.pulse,w2:W.square,m:0.5,lvl:1}),lfo:{rate:+rr(r,0.3,1.5).toFixed(2),morph:+rr(r,0.4,0.9).toFixed(2),vib:+rr(r,0,8).toFixed(1)},
      sub:r()<0.4?osc({w:W.sine,lvl:+rr(r,0.1,0.25).toFixed(2),oct:-1}):undefined},
      env:adsr(r,[0.005,0.04],[0.3,0.8],[0.6,0.95],[0.15,0.5]),cut:[1500,5000],res:[0.8,1.4],fEnv:[0.3,1.5]})},
@@ -253,14 +264,65 @@ const RECIPES={
  keys:[
   {id:"keys_electrique",b:(r,f)=>({hyb:{a:osc({w:W.sine,lvl:1}),b:osc({w:W.sine,ratio:1,lvl:0,pm:+rr(r,1,2.5).toFixed(2)}),menv:{a:0.001,d:+rr(r,0.3,0.9).toFixed(3),s:+rr(r,0.05,0.2).toFixed(2),r:0.3},
      x:[{role:"attack",w:W.sine,ratio:pick(r,[7,14]),lvl:+rr(r,0.08,0.2).toFixed(2),dec:+rr(r,0.015,0.04).toFixed(3)}]},
-     env:adsr(r,[0.001,0.004],[1,3],[0.15,0.4],[0.3,0.9]),cut:[3000,9000],res:[0.6,0.9],fEnv:[0,0.6]})},
+     env:adsr(r,[0.001,0.004],[1,2.5],[0.15,0.4],[0.22,0.55]),cut:[3000,9000],res:[0.6,0.9],fEnv:[0,0.6]})},
   {id:"keys_orgue",b:(r,f)=>({hyb:{a:osc({w:W.organ,lvl:1}),x:r()<0.6?[{role:"octave",w:W.sine,oct:1,lvl:+rr(r,0.15,0.35).toFixed(2)}]:[],
      lfo:r()<0.5?{rate:+rr(r,5,7).toFixed(2),vib:+rr(r,2,6).toFixed(1)}:undefined},
      env:adsr(r,[0.003,0.01],[0.2,0.5],[0.9,1],[0.05,0.2]),cut:[3000,9000],res:[0.6,0.8],fEnv:[0,0.3]})},
   {id:"keys_clavi",b:(r,f)=>({hyb:{a:osc({w:W.pulse,w2:W.square,m:+rr(r,0,0.5).toFixed(2),lvl:1}),x:[{role:"attack",w:W.saw,ratio:pick(r,[2,3]),lvl:+rr(r,0.1,0.2).toFixed(2),dec:+rr(r,0.01,0.03).toFixed(3)}]},
      env:adsr(r,[0.001,0.004],[0.4,1.2],[0.1,0.3],[0.1,0.4]),cut:[1200,4000],res:[0.8,1.3],fEnv:[1,2.5],fDec:[0.1,0.4],fSus:[0.1,0.3]})},
   {id:"keys_partiels",b:(r,f)=>({hyb:{a:osc({w:W.partials,lvl:1}),b:osc({w:W.sine,ratio:2,lvl:0,pm:+rr(r,0.5,1.5).toFixed(2)}),menv:{a:0.001,d:+rr(r,0.2,0.6).toFixed(3),s:0.1,r:0.3}},
-     env:adsr(r,[0.001,0.006],[0.8,2.5],[0.15,0.4],[0.3,1]),cut:[2500,8000],res:[0.6,1],fEnv:[0.3,1.2],fDec:[0.2,0.8],fSus:[0.1,0.3]})}]};
+     env:adsr(r,[0.001,0.006],[0.8,2],[0.15,0.4],[0.22,0.55]),cut:[2500,8000],res:[0.6,1],fEnv:[0.3,1.2],fDec:[0.2,0.8],fSus:[0.1,0.3]})}],
+ // ---- 0.5.0 : cordes (ensemble, solo, pizzicato) : scies désaccordées + corps (formants) + vibrato qui arrive après l'attaque
+ cordes:[
+  {id:"cordes_ensemble",b:(r,f)=>({hyb:{a:osc({w:W.saw,w2:W.tri,m:+rr(r,0.05,0.3).toFixed(2),lvl:1}),uni:{n:5,det:+rr(r,7,14).toFixed(1),w:+rr(r,0.7,0.95).toFixed(2)},
+     form:{mix:+rr(r,0.25,0.45).toFixed(2),v:+rr(r,1,2.5).toFixed(2),q:+rr(r,2.5,4).toFixed(1)},lfo:{rate:+rr(r,4.8,5.6).toFixed(2),vib:+rr(r,3,7).toFixed(1),delay:+rr(r,0.5,1).toFixed(2)}},
+     env:adsr(r,[0.25,0.7],[1,2],[0.8,0.95],[0.5,1.1]),cut:[2500,6000],res:[0.6,0.9],fEnv:[0,0.6],fDec:[0.5,1.5],fSus:[0.6,0.9]})},
+  {id:"cordes_solo",b:(r,f)=>({hyb:{a:osc({w:W.saw,lvl:1}),b:osc({w:W.pulse,ratio:1,lvl:+rr(r,0.1,0.25).toFixed(2),pm:0}),
+     form:{mix:+rr(r,0.4,0.6).toFixed(2),v:+rr(r,1,2).toFixed(2),q:+rr(r,4,6).toFixed(1)},lfo:{rate:+rr(r,5,6).toFixed(2),vib:+rr(r,10,16).toFixed(1),delay:+rr(r,0.3,0.5).toFixed(2)},x:[{role:"air",lvl:+rr(r,0.02,0.05).toFixed(2)}]},
+     env:adsr(r,[0.08,0.2],[0.8,1.5],[0.8,0.95],[0.3,0.6]),cut:[2200,5000],res:[0.6,0.9],fEnv:[0.2,0.8],fDec:[0.3,0.8],fSus:[0.5,0.8]})},
+  {id:"cordes_pizz",b:(r,f)=>({hyb:{a:osc({w:W.sine,lvl:0.2}),ks:{lvl:1,dec:+rr(r,0.4,0.9).toFixed(2),bright:+rr(r,0.3,0.5).toFixed(2),pick:+rr(r,0.15,0.3).toFixed(2)},
+     form:{mix:+rr(r,0.3,0.45).toFixed(2),v:+rr(r,0.8,1.6).toFixed(2),q:3}},
+     env:adsr(r,[0.001,0.003],[0.8,1.6],[0,0],[0.15,0.3]),cut:[3000,7000],res:[0.6,0.8],fEnv:[0,0.4]})}],
+ // ---- 0.5.0 : vents électroniques (sax, flûte, cuivres) : formants de voyelle, souffle, vibrato retardé, petite attaque glissée
+ vent:[
+  {id:"vent_sax",b:(r,f)=>({hyb:{a:osc({w:W.pulse,w2:W.square,m:+rr(r,0.2,0.5).toFixed(2),lvl:1}),b:osc({w:W.sine,ratio:1,lvl:0,pm:+rr(r,0.4,1).toFixed(2)}),
+     menv:{a:+rr(r,0.03,0.08).toFixed(3),d:0.6,s:+rr(r,0.5,0.8).toFixed(2),r:0.2},form:{mix:+rr(r,0.5,0.7).toFixed(2),v:+rr(r,2.6,3.6).toFixed(2),q:+rr(r,5,8).toFixed(1)},
+     x:[{role:"air",lvl:+rr(r,0.05,0.1).toFixed(2)}],pitch:{amt:+rr(r,-0.9,-0.3).toFixed(2),t:+rr(r,0.04,0.08).toFixed(3)},lfo:{rate:+rr(r,5,5.8).toFixed(2),vib:+rr(r,8,15).toFixed(1),delay:+rr(r,0.3,0.6).toFixed(2)}},
+     env:adsr(r,[0.02,0.06],[0.4,0.8],[0.8,0.95],[0.1,0.25]),cut:[2200,5000],res:[0.7,1.1],fEnv:[0.4,1.2],fDec:[0.2,0.5],fSus:[0.4,0.7]})},
+  {id:"vent_flute",b:(r,f)=>({hyb:{a:osc({w:W.sine,w2:W.tri,m:+rr(r,0.1,0.35).toFixed(2),lvl:1}),x:[{role:"air",lvl:+rr(r,0.12,0.22).toFixed(2)}],
+     form:{mix:+rr(r,0.15,0.3).toFixed(2),v:+rr(r,3.5,4).toFixed(2),q:4},pitch:{amt:+rr(r,-0.4,-0.1).toFixed(2),t:0.05},lfo:{rate:+rr(r,4.8,5.6).toFixed(2),vib:+rr(r,5,10).toFixed(1),delay:+rr(r,0.35,0.7).toFixed(2)}},
+     env:adsr(r,[0.04,0.09],[0.4,0.8],[0.85,0.95],[0.1,0.25]),cut:[3500,9000],res:[0.6,0.8],fEnv:[0,0.5]})},
+  {id:"vent_cuivre",b:(r,f)=>({hyb:{a:osc({w:W.saw,lvl:1}),b:osc({w:W.sine,ratio:1,lvl:0,pm:+rr(r,0.6,1.4).toFixed(2)}),menv:{a:+rr(r,0.02,0.05).toFixed(3),d:+rr(r,0.2,0.4).toFixed(3),s:0.5,r:0.2},
+     uni:r()<0.5?{n:3,det:+rr(r,3,7).toFixed(1),w:+rr(r,0.3,0.6).toFixed(2)}:undefined,form:{mix:+rr(r,0.3,0.5).toFixed(2),v:+rr(r,0,0.6).toFixed(2),q:4},
+     lfo:{rate:5.2,vib:+rr(r,3,6).toFixed(1),delay:0.5}},
+     env:adsr(r,[0.02,0.05],[0.4,0.9],[0.7,0.9],[0.1,0.25]),cut:[900,2200],res:[0.7,1],fEnv:[1,2],fDec:[0.15,0.4],fSus:[0.4,0.6]})}],
+ // ---- 0.5.0 : instruments spéciaux (kalimba, steel drum, boîte à musique, sitar, chœur)
+ special:[
+  {id:"special_kalimba",b:(r,f)=>({hyb:{a:osc({w:W.sine,lvl:1}),b:osc({w:W.sine,ratio:+rr(r,5.2,5.6).toFixed(2),lvl:+rr(r,0.08,0.16).toFixed(2),pm:0}),
+     ks:{lvl:+rr(r,0.25,0.4).toFixed(2),dec:+rr(r,0.4,0.8).toFixed(2),bright:0.9,pick:0.08}},
+     env:adsr(r,[0.001,0.002],[0.8,1.6],[0,0],[0.15,0.35]),cut:[5000,12000],res:[0.6,0.8],fEnv:[0,0.3]})},
+  {id:"special_steel",b:(r,f)=>({hyb:{a:osc({w:W.sine,lvl:1}),b:osc({w:W.sine,ratio:2,lvl:+rr(r,0.25,0.4).toFixed(2),pm:+rr(r,0.5,1).toFixed(2)}),menv:{a:0.001,d:+rr(r,0.1,0.25).toFixed(3),s:0.1,r:0.2},
+     x:[{role:"attack",w:W.sine,ratio:3,lvl:+rr(r,0.15,0.25).toFixed(2),dec:+rr(r,0.03,0.07).toFixed(3)}],form:{mix:0.2,v:2,q:6}},
+     env:adsr(r,[0.001,0.003],[1,2],[0,0],[0.2,0.4]),cut:[4000,10000],res:[0.6,0.8],fEnv:[0,0.4]})},
+  {id:"special_boite",b:(r,f)=>({hyb:{a:osc({w:W.glass,oct:1,lvl:1}),b:osc({w:W.sine,ratio:4,lvl:0,pm:+rr(r,1,2).toFixed(2)}),menv:{a:0.001,d:+rr(r,0.03,0.07).toFixed(3),s:0,r:0.1},
+     x:[{role:"attack",w:W.sine,ratio:8,lvl:+rr(r,0.1,0.18).toFixed(2),dec:0.01}]},
+     env:adsr(r,[0.001,0.002],[1,2.2],[0,0],[0.2,0.4]),cut:[8000,14000],res:[0.6,0.7],fEnv:[0,0.3]})},
+  {id:"special_sitar",b:(r,f)=>({hyb:{a:osc({w:W.saw,lvl:0.12}),b:osc({w:W.sine,ratio:1,lvl:0,pm:+rr(r,0.3,0.7).toFixed(2)}),menv:{a:0.001,d:0.3,s:0.2,r:0.2},
+     ks:{lvl:1,dec:+rr(r,2,3.2).toFixed(2),bright:+rr(r,0.85,1).toFixed(2),pick:+rr(r,0.05,0.1).toFixed(2)},form:{mix:+rr(r,0.25,0.4).toFixed(2),v:2,q:10},pitch:{amt:+rr(r,0.2,0.5).toFixed(2),t:0.12}},
+     env:adsr(r,[0.001,0.003],[2,3.5],[0,0],[0.2,0.4]),cut:[5000,11000],res:[0.6,0.8],fEnv:[0,0.3]})},
+  {id:"special_choeur",b:(r,f)=>({hyb:{a:osc({w:W.saw,lvl:1}),uni:{n:3,det:+rr(r,5,9).toFixed(1),w:+rr(r,0.5,0.8).toFixed(2)},
+     form:{mix:+rr(r,0.75,0.9).toFixed(2),v:+rr(r,0,4).toFixed(2),q:+rr(r,8,12).toFixed(1)},lfo:{rate:+rr(r,4.6,5.4).toFixed(2),vib:+rr(r,4,8).toFixed(1),delay:+rr(r,0.4,0.8).toFixed(2)},x:[{role:"air",lvl:0.04}]},
+     env:adsr(r,[0.15,0.45],[1,2],[0.8,0.95],[0.4,0.9]),cut:[2500,6000],res:[0.6,0.8],fEnv:[0,0.4]})}],
+ // ---- 0.5.0 : arpèges (synchronisés au tempo du DAW : tiens un accord, l'arpège joue)
+ arp:[
+  {id:"arp_pluck",b:(r,f)=>({hyb:{a:osc({w:W.saw,w2:W.tri,lvl:1}),morphEnv:-0.7,menv:{a:0.001,d:+rr(r,0.08,0.2).toFixed(3),s:0,r:0.1}},
+     env:adsr(r,[0.001,0.003],[0.18,0.4],[0,0],[0.08,0.2]),cut:[800,2500],res:[0.9,1.4],fEnv:[2,3.5],fDec:[0.06,0.2],fSus:[0,0.1],arp:true})},
+  {id:"arp_fm",b:(r,f)=>({hyb:{a:osc({w:W.sine,lvl:1}),b:osc({w:W.sine,ratio:pick(r,[2,3,4]),lvl:0,pm:+rr(r,2,4).toFixed(2)}),menv:{a:0.001,d:+rr(r,0.05,0.15).toFixed(3),s:0.05,r:0.1}},
+     env:adsr(r,[0.001,0.003],[0.2,0.5],[0,0],[0.08,0.2]),cut:[5000,12000],res:[0.6,0.8],fEnv:[0,0.4],arp:true})},
+  {id:"arp_corde",b:(r,f)=>({hyb:{a:osc({w:W.tri,lvl:0.15}),ks:{lvl:1,dec:+rr(r,0.6,1.4).toFixed(2),bright:+rr(r,0.5,0.8).toFixed(2),pick:+rr(r,0.1,0.25).toFixed(2)}},
+     env:adsr(r,[0.001,0.002],[0.6,1.2],[0,0],[0.1,0.25]),cut:[3500,9000],res:[0.6,0.8],fEnv:[0,0.4],arp:true})},
+  {id:"arp_carre",b:(r,f)=>({hyb:{a:osc({w:W.square,w2:W.pulse,m:+rr(r,0,0.6).toFixed(2),lvl:1}),sub:r()<0.4?osc({w:W.sine,lvl:0.2,oct:-1}):undefined},
+     env:adsr(r,[0.001,0.003],[0.12,0.3],[0,0.2],[0.06,0.15]),cut:[1000,3500],res:[0.8,1.3],fEnv:[1,2.5],fDec:[0.05,0.15],fSus:[0,0.2],arp:true})}]};
 function drawSlots(r,fam,amount){
   const ok=SLOT_OK[fam]||[];if(!ok.length)return[];
   const u=r();let n=u<0.35-0.1*(amount||0)?0:u<0.72?1:u<0.92?2:3;n=Math.min(n,ok.length);
@@ -281,7 +343,8 @@ function generate3(f,seed,opts){opts=opts||{};const r=mulberry(seed^0x3c6ef372);
   p.partials=(f.partials&&f.partials.length?f.partials:[{r:1,a:1},{r:2,a:0.5},{r:3,a:0.3}]).slice(0,12);
   const h=b.hyb;h.b=h.b||osc({on:0});h.sub=h.sub||osc({on:0,oct:-1});h.x=(h.x||[]).map(x=>Object.assign({on:1,oct:0,ratio:1,fine:0,w:0,pm:0,dec:0.08},x));
   h.menv=h.menv||{a:0.001,d:0.3,s:0.2,r:0.3};h.pitch=h.pitch||{amt:0,t:0.05};h.uni=h.uni||{n:1,det:0,w:0};
-  const lfo=h.lfo||{};h.lfo={rate:lfo.rate||0,vib:lfo.vib||0,morph:lfo.morph||0};
+  const lfo=h.lfo||{};h.lfo={rate:lfo.rate||0,vib:lfo.vib||0,morph:lfo.morph||0,delay:lfo.delay||0};
+  h.ks=Object.assign({lvl:0,dec:1.5,bright:0.5,pick:0.2},h.ks||{});h.form=Object.assign({mix:0,v:0,q:6},h.form||{});
   if(!f.f0||!f.partials||!f.partials.length){["a","b"].forEach(k=>{if(h[k].w===99)h[k].w=W.saw;if(h[k].w2===99)h[k].w2=W.sine})}
   p.hyb=h;Object.assign(p,b.env);
   // identité du son déposé : brillance et attaque influencent la recette
@@ -293,11 +356,13 @@ function generate3(f,seed,opts){opts=opts||{};const r=mulberry(seed^0x3c6ef372);
   p.fLfoRate=lfo.filt?lfo.rate||0.2:0;p.fLfoDepth=lfo.filt||0;
   p.sat=b.sat?+rr(r,b.sat[0],b.sat[1]).toFixed(2):(r()<0.25?+rr(r,0.03,0.1).toFixed(2):0);
   p.vibrato=0;p.detune=0;p.layerMix=0;p.morph=0;p.morphRates=[0.1,0.17,0.23];
-  const rv={sub:[0,0.12],basse:[0,0.2],pluck:[0.15,0.45],lead:[0.1,0.35],pad:[0.3,0.7],keys:[0.1,0.4]}[fam];
-  p.fx={reverb:+rr(r,rv[0],rv[1]).toFixed(2),delay:fam==="sub"||fam==="basse"?0:(r()<0.55?+rr(r,0.05,0.35).toFixed(2):0),
+  const rv={sub:[0,0.12],basse:[0,0.2],pluck:[0.1,0.35],lead:[0.1,0.3],pad:[0.3,0.65],keys:[0.08,0.3],cordes:[0.25,0.5],vent:[0.12,0.3],special:[0.12,0.35],arp:[0.08,0.25]}[fam];
+  p.fx={reverb:+rr(r,rv[0],rv[1]).toFixed(2),delay:fam==="sub"||fam==="basse"?0:(fam==="arp"?+rr(r,0.12,0.32).toFixed(2):r()<0.5?+rr(r,0.05,0.28).toFixed(2):0),
     dist:fam!=="pad"&&r()<0.25?+rr(r,0.02,0.1).toFixed(2):0,stutter:r()<0.04?0.3:0};
   p.slots=drawSlots(r,fam,opts.amount);
   p.hidden=[];
+  p.arp=b.arp?{on:1,div:pick(r,[4,4,2,3]),pat:pick(r,[0,1,2,3]),oct:pick(r,[1,1,2]),gate:+rr(r,0.35,0.7).toFixed(2),swing:r()<0.3?+rr(r,0.05,0.18).toFixed(2):0}:{on:0,div:4,pat:0,oct:1,gate:0.6,swing:0};
+  polish(p,fam,r);
   return p}
 // ---------- 0.3.0 : nettoyage du son déposé (avant l'analyse) ----------
 // passe-haut 20 Hz, retrait du DC, NaN → 0, crête -6 dBFS sans dépasser -18 dBFS RMS (parties tenues), +24 dB max, fondus 5 ms
@@ -339,7 +404,8 @@ function enrich(p,f,r,amount,faithful){const t=p.timbre,fp=FILT_PLAN[t]||FILT_PL
   if(p.mode==="sample"){p.grainPan=t==="Bass"?0:+rr(r,0.2,0.7).toFixed(2);p.reverse=(t==="Texture"||t==="Pad")&&r()<0.5?+rr(r,0.05,0.25).toFixed(2):0}
   p.hidden=pickHidden(t,r,faithful,amount);
   const fam={Bass:"basse",Pluck:"pluck",Bell:"pluck",Keys:"keys",Pad:"pad",Texture:"pad",Lead:"lead"}[t]||"keys";
-  p.slots=drawSlots(r,fam,amount)}
+  p.slots=drawSlots(r,fam,amount);polish(p,fam,r);
+  if(p.mode==="sample"&&t!=="Texture")p.spray=+Math.min(p.spray||0.1,0.14).toFixed(2)}     // sample plus lisse : grains pris près les uns des autres
 // ---------- 0.3.0 : régénérations différentes (mutations + empreinte + distance) ----------
 function mutate(p,f,r,a){const flip=x=>r()<x;
   if(p.generator_module===3){const h=p.hyb;
@@ -349,7 +415,10 @@ function mutate(p,f,r,a){const flip=x=>r()<x;
     if(p.sustain>0)p.attack=+Math.min(2,Math.max(0.001,p.attack*Math.pow(2,rr(r,-1,1)*a))).toFixed(3);
     p.decay=+Math.min(6,Math.max(0.1,p.decay*Math.pow(2,rr(r,-0.8,0.8)*a))).toFixed(3);
     p.cutoff=Math.round(Math.min(18000,Math.max(150,p.cutoff*Math.pow(2,rr(r,-1,1)*a))));
-    p.fx.reverb=+Math.min(0.9,Math.max(0,p.fx.reverb+rr(r,-0.2,0.2)*a)).toFixed(2);return}
+    p.fx.reverb=+Math.min(0.9,Math.max(0,p.fx.reverb+rr(r,-0.2,0.2)*a)).toFixed(2);
+    if(h.ks&&h.ks.lvl)h.ks.bright=+Math.min(1,Math.max(0,h.ks.bright+rr(r,-0.25,0.25)*a)).toFixed(2);
+    if(h.form&&h.form.mix)h.form.v=+Math.min(4,Math.max(0,h.form.v+rr(r,-1,1)*a)).toFixed(2);
+    if(p.arp&&p.arp.on&&r()<0.5*a)p.arp.pat=Math.floor(r()*4);return}
   if(p.partials&&p.partials.length>1){let ps=p.partials.map(q=>({...q}));
     ps=ps.map(q=>{if(Math.abs(q.r-1)<0.03)return q;let o={...q};
       if(flip(0.22*a))o.r=+(o.r*(r()<0.6?2:1.5)).toFixed(4);
@@ -375,16 +444,17 @@ function fingerprint(p){const lg=(v,lo,hi)=>Math.min(1,Math.max(0,(Math.log(Math
     Math.min(1,(p.index||0)/12),lg(p.modRatio||1,0.5,5),p.fx.dist||0,p.fx.reverb||0,p.fx.delay||0,p.fx.stutter?1:0,
     Math.min(1,hl.sub*5),Math.min(1,hl.harm*5),Math.min(1,hl.pair*5),Math.min(1,hl.motion*5),p.mode==="sample"?Math.min(1,(p.grain||0)/0.45):0,p.mode==="sample"?(p.pos||0):0];
   // 0.4.0 : moteur hybride (recette, formes, modulation, hauteur, unisson) et emplacements d'effets
-  const h=p.hyb,isH=p.generator_module===3;const rIdx=isH?(Object.keys(RECIPES).indexOf(p.family)*4+RECIPES[p.family].findIndex(x=>x.id===p.recipe)+1):0;
+  const h=p.hyb,isH=p.generator_module===3;const rIdx=isH&&RECIPES[p.family]?(Object.keys(RECIPES).indexOf(p.family)*8+RECIPES[p.family].findIndex(x=>x.id===p.recipe)+1):0;
   const sl=(p.slots||[]).map(x=>x.t);
   v.push(rIdx,isH?Math.min(1,(h.a.w===99?9:h.a.w)/9):0,isH?Math.min(1,(h.a.w2===99?9:h.a.w2)/9)*(h.a.m||0):0,isH&&h.b&&h.b.on!==0?Math.min(1,(h.b.pm||0)/6):0,
     isH?lg(h.menv.d,0.02,3):0,isH?Math.min(1,Math.abs(h.pitch.amt||0)/14):0,isH?((h.uni.n||1)-1)/4:0,isH&&h.sub&&h.sub.on?Math.min(1,h.sub.lvl*2):0,
     isH?Math.min(1,(h.x||[]).length/3):0,isH?Math.min(1,(h.lfo.morph||0)+(h.lfo.vib||0)/12):0,
-    sl.includes("chorus")?1:0,sl.includes("flanger")?1:0,sl.includes("doubler")?1:0,sl.includes("room")?1:0);
+    sl.includes("chorus")?1:0,sl.includes("flanger")?1:0,sl.includes("doubler")?1:0,sl.includes("room")?1:0,
+    isH&&h.ks?Math.min(1,h.ks.lvl||0):0,isH&&h.form?(h.form.mix||0):0,p.arp&&p.arp.on?1:0,Math.min(1,p.tail??0.6));
   if(p.generator_module===3)v[0]=4;
   return v.map(x=>+(+x).toFixed(3))}
 const FP_W=[3, 1.2,1,1,0.8, 1.4,0.6,1, 1,0.5,0.6,0.5, 0.8,0.8, 0.6,0.6,0.5,0.5, 0.4,0.4,0.4,0.4, 0.6,0.6,
-  2, 1,0.8,1, 0.8,0.8,0.7,0.5, 0.5,0.6, 0.3,0.3,0.3,0.3];
+  2, 1,0.8,1, 0.8,0.8,0.7,0.5, 0.5,0.6, 0.3,0.3,0.3,0.3, 1,1,1.2,0.5];
 const FP_CAT=new Set([0,24]);       // dimensions catégorielles : moteur, recette
 function fpDistance(a,b){if(!a||!b)return 1;const n=Math.min(a.length,b.length);if(n<24)return 1;let d=0,w=0;
   // seules comptent les dimensions qui jouent un rôle dans au moins un des deux sons (pas de dilution par les modules inactifs)
@@ -399,11 +469,16 @@ function generateNext(f,sel,seed,modSel,w1,history,variation,recent){const amoun
   // un résultat est accepté s'il se distingue du même son déjà tiré ET de chacun des 20 derniers sons acceptés
   const score=p=>Math.min(needFile?minD(p.fp,history)/needFile:9,needRecent&&recent.length?minD(p.fp,recent)/needRecent:9);
   const pr=mulberry(seed^0x68e31da4);
+  // 0.5.0 : rotation des familles — on évite les familles des derniers sons (pluck → pad → cordes → sax → spécial → arpège…)
+  const famOf=fp=>fp&&fp[0]===4&&fp[24]>0?Object.keys(RECIPES)[Math.floor((fp[24]-1)/8)]:null;
+  const avoidFam=new Set(history.slice(-2).concat(recent.slice(0,2)).map(famOf).filter(Boolean));
+  const freshFams=FAMILIES.filter(x=>!avoidFam.has(x));
   let best=null,bs=-1;
   // moteur visé tiré d'abord (60 % hybride en Aléatoire…), puis un résultat assez différent de ce moteur s'il y en a un
   const wantHyb=useHybrid(f,sel,modSel,pr,{});
   const consider=(list)=>{const ok=list.filter(p=>score(p)>=1);
-    if(ok.length){const pref=ok.filter(p=>(p.generator_module===3)===wantHyb);const pool=pref.length?pref:ok;return pool[Math.floor(pr()*pool.length)]}     // tirage parmi les résultats assez différents : les proportions de moteurs restent justes
+    if(ok.length){const pref=ok.filter(p=>(p.generator_module===3)===wantHyb);let pool=pref.length?pref:ok;
+      const fresh=pool.filter(p=>!avoidFam.has(p.family));if(fresh.length)pool=fresh;return pool[Math.floor(pr()*pool.length)]}     // tirage parmi les résultats assez différents : les proportions de moteurs restent justes
     list.forEach(p=>{const sc=score(p);if(sc>bs){bs=sc;best=p}});return null};
   const finish=p=>{p.generation=genN;p.distance=history.length||recent.length?+Math.min(minD(p.fp,history),minD(p.fp,recent)).toFixed(3):null;return p};
   if(!history.length){
@@ -414,7 +489,7 @@ function generateNext(f,sel,seed,modSel,w1,history,variation,recent){const amoun
       const sd=(seed+Math.imul(k+1+round*12,0x9e3779b1))>>>0,a=Math.min(1,amount+round*0.15);
       // un candidat sur trois peut changer de mode (synthèse ↔ sample), un sur deux de moteur ; dernier tour : autre famille
       const sel2=(sel==="auto"&&!f.empty&&k%3===2)?(decideMode(f,"auto",()=>0.5).mode==="synth"?"sample":"synth"):sel;
-      const fam=round>=2&&sel!=="sample"&&k%2===0?FAMILIES[(k+seed+round)%6]:undefined;
+      const fam=sel==="sample"?undefined:(round>=2&&k%2===0)?FAMILIES[(k+seed+round)%FAMILIES.length]:(k%3===1&&freshFams.length&&wantHyb)?freshFams[(k+seed+round)%freshFams.length]:undefined;
       list.push(generate(f,sel2,sd,modSel,w1,{amount:a,freeModule:variation!=="fidele"&&k%2===1,family:fam}))}
     const p=consider(list);if(p)return finish(p)}
   return finish(best)}

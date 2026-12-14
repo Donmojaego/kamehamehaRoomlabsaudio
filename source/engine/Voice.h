@@ -54,6 +54,11 @@ private:
     std::array<Osc, 28> osc {}; int numOsc = 0; bool percussivePartials = false; float mainScale = 1.f;
     // granulaire
     std::array<Grain, 48> grains {}; double nextGrainIn = 0, grainRateBase = 1; float grainAmp = 0; bool granular = false; double grainEndAt = 1e9;
+    // 0.5.0 : grains alignés sur la forme d'onde (WSOLA) + finition propre au sample (coupe-grave, adoucissement des aigus)
+    int lastGrain = -1; double srcPeriod = 0;
+    Biquad gHp[2], gBell[2], gLp[2];
+    static Biquad makeHighpass (double f, double q, double sr);
+    static Biquad makePeak (double f, double q, double gainDb, double sr);
     // FM
     double carPh[2] {}, modPh[2] {}, m2Ph = 0, subPh = 0, fmIndexMax = 1e9;
     // modal

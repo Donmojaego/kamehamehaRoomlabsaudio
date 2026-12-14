@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(Kamehameha VERSION 0.4.0 LANGUAGES C CXX)
+project(Kamehameha VERSION 0.5.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -113,4 +113,17 @@ if(KMH_BUILD_TESTS)
     target_link_libraries(KamehamehaRenderTest PRIVATE
         juce::juce_audio_utils juce::juce_audio_formats juce::juce_dsp
         juce::juce_recommended_config_flags)
+    juce_add_console_app(KamehamehaDemo PRODUCT_NAME "KamehamehaDemo")
+    target_sources(KamehamehaDemo PRIVATE tests/DemoRender.cpp ${KMH_CORE_SOURCES})
+    target_include_directories(KamehamehaDemo PRIVATE source)
+    rl_add_licensing(KamehamehaDemo ${CMAKE_CURRENT_SOURCE_DIR}/licensing.json)
+    target_compile_definitions(KamehamehaDemo PRIVATE
+        JUCE_USE_CURL=0 JUCE_WEB_BROWSER=0 KMH_HEADLESS=1
+        KMH_VERSION_STRING="${PROJECT_VERSION}" JucePlugin_Name="Kamehameha")
+    target_link_libraries(KamehamehaDemo PRIVATE
+        juce::juce_audio_utils juce::juce_audio_formats juce::juce_dsp
+        juce::juce_recommended_config_flags)
+    if(MSVC)
+        target_compile_options(KamehamehaDemo PRIVATE /utf-8)
+    endif()
 endif()

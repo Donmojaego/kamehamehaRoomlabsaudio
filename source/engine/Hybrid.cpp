@@ -60,17 +60,18 @@ void WaveTable::buildFromHarmonics (const std::vector<float>& amps)
         }
         fft.performRealOnlyInverseTransform (buf.data());
         auto& t = lv[(size_t) L];
-        t.assign ((size_t) size + 1, 0.f);
-        for (int i = 0; i < size; ++i) t[(size_t) i] = buf[(size_t) i];
+        t.assign ((size_t) size + 3, 0.f);
+        for (int i = 0; i < size; ++i) t[(size_t) i + 1] = buf[(size_t) i];
         if (L == 0)
         {
             // niveau homogène d'une forme à l'autre (RMS 0,5) : le glissement de forme ne saute pas en volume
-            double e = 0; for (int i = 0; i < size; ++i) e += (double) t[(size_t) i] * t[(size_t) i];
+            double e = 0; for (int i = 1; i <= size; ++i) e += (double) t[(size_t) i] * t[(size_t) i];
             const double rms = std::sqrt (e / size);
             gain = rms > 1e-9 ? (float) (0.5 / rms) : 1.f;
         }
-        for (int i = 0; i < size; ++i) t[(size_t) i] *= gain;
-        t[(size_t) size] = t[0];                                // point de garde pour l'interpolation
+        for (int i = 1; i <= size; ++i) t[(size_t) i] *= gain;
+        t[0] = t[(size_t) size];                                // points de garde pour l'interpolation cubique
+        t[(size_t) size + 1] = t[1]; t[(size_t) size + 2] = t[2];
     }
 }
 
@@ -138,8 +139,65 @@ void HybridCore::start (const HybParams& hp, const WaveTable* partials, double f
     // niveau : somme des niveaux directs normalisée (le gain automatique du preset affine ensuite)
     float sum = p.a.level + p.b.level + p.sub.level;
     for (auto& x : p.x) if (x.role == XRole::octave || x.role == XRole::attack || x.role == XRole::air) sum += x.level;
+    sum += p.ksLvl;
     scale = 0.32f * vel / std::pow (juce::jmax (0.6f, sum), 0.7f) / std::sqrt ((float) nUni);
     menv = 0; mRel = false; lfoPh = 0; lpN = bpN1 = bpN2 = 0;
+
+    // ---- corde pincée (Karplus-Strong accordé)
+    // boucle = D échantillons + passe-tout de Thiran (retard fractionnaire d) + filtre de boucle à 2 points (retard S)
+    // → période exacte sr/f0 : la corde est juste (même règle que le reste : la4 = 440 Hz).
+    ksLen = 0;
+    if (p.ksLvl > 0.001f)
+    {
+        ksS = (float) juce::jmap ((double) juce::jlimit (0.f, 1.f, p.ksBright), 0.5, 0.1);
+        const double N = sr / f0 - ksS;
+        int D = (int) std::floor (N - 0.5);
+        double d = N - D;                                         // 0,5 … 1,5 : passe-tout bien conditionné
+        if (D >= 4 && D < ksMax - 2)
+        {
+            ksLen = D; ksPos = 0;
+            ksAp = (float) ((1.0 - d) / (1.0 + d)); ksApX = ksApY = ksPrev = ksOut = 0.f;
+            // perte par période pour tomber à -60 dB en ksDecay secondes (les notes aiguës s'éteignent un peu plus vite)
+            const double dec = juce::jmax (0.08, (double) p.ksDecay) * std::pow (261.63 / juce::jmax (40.0, f0), 0.25);
+            ksG = (float) std::pow (10.0, -3.0 / (dec * f0));
+            // excitation : bruit adouci (vélocité → brillance), puis peigne de position de pincement
+            const float bright = juce::jlimit (0.05f, 1.f, 0.25f + 0.75f * p.ksBright * (0.6f + 0.4f * vel));
+            float lp = 0.f, lp2 = 0.f, mean = 0.f;
+            for (int i = 0; i < D; ++i) { lp += bright * (noise() - lp); lp2 += bright * (lp - lp2); ks[(size_t) i] = lp2; mean += lp2; }
+            mean /= (float) D;
+            const int pk = juce::jlimit (1, D - 1, (int) (p.ksPick * D));
+            for (int i = D - 1; i >= 0; --i) ks[(size_t) i] = (ks[(size_t) i] - mean) - (i >= pk ? (ks[(size_t) (i - pk)] - mean) : 0.f);
+            // lissage circulaire (1 à 3 passes selon la brillance) : l'attaque garde son « pincé » sans pointe de bruit
+            const int passes = 1 + (int) std::lround ((1.f - p.ksBright) * 2.f);
+            for (int ps = 0; ps < passes; ++ps)
+            {
+                float prev = ks[(size_t) (D - 1)];
+                for (int i = 0; i < D; ++i) { const float c = ks[(size_t) i]; ks[(size_t) i] = 0.5f * (c + prev); prev = c; }
+            }
+            // niveau réglé sur la moyenne (RMS 0,3) puis crêtes arrondies : facteur de crête maîtrisé, pas de claquement
+            double e = 0; for (int i = 0; i < D; ++i) e += (double) ks[(size_t) i] * ks[(size_t) i];
+            const float rms = (float) std::sqrt (e / D);
+            const float norm = rms > 1e-7f ? 0.3f / rms : 0.f;
+            for (int i = 0; i < D; ++i) ks[(size_t) i] = 0.8f * std::tanh (ks[(size_t) i] * norm / 0.8f);
+        }
+    }
+
+    // ---- formants (voyelles a, é, i, o, ou ; la voyelle se lit en fondu entre deux voisines)
+    for (int k = 0; k < 3; ++k) { fm_[k] = {}; fs_[k] = {}; }
+    if (p.formMix > 0.001f)
+    {
+        static const double F[5][3] { { 800, 1150, 2900 }, { 400, 1700, 2600 }, { 300, 2200, 3000 }, { 450, 800, 2830 }, { 325, 700, 2530 } };
+        const double v = juce::jlimit (0.0, 3.999, (double) p.formVowel);
+        const int i0 = (int) v; const double fr = v - i0;
+        const double amp[3] { 1.0, 0.63, 0.32 };
+        for (int k = 0; k < 3; ++k)
+        {
+            const double f = juce::jmin (0.42 * sr, F[i0][k] + fr * (F[i0 + 1][k] - F[i0][k]));
+            fG[k] = std::tan (juce::MathConstants<double>::pi * f / sr);
+            fAmp[k] = amp[k];
+        }
+        fK = 1.0 / juce::jlimit (1.5, 20.0, (double) p.formQ);
+    }
 }
 
 void HybridCore::release (double relTime) noexcept
@@ -163,7 +221,8 @@ void HybridCore::process (double t, double gt, float& mid, float& side) noexcept
         menv = mAtRel * std::exp (-(t - mRelStart) / juce::jmax (0.01, (double) p.mR / 3.0));
     }
     // LFO, hauteur ponctuelle (revient toujours sur la note jouée)
-    const double l = p.lfoRate > 0 ? std::sin (twoPi * lfoPh) : 0.0;
+    const double lfoFade = p.lfoDelay > 0.f ? juce::jmin (1.0, t / (double) p.lfoDelay) : 1.0;
+    const double l = p.lfoRate > 0 ? std::sin (twoPi * lfoPh) * lfoFade : 0.0;
     lfoPh += p.lfoRate / sr; if (lfoPh >= 1.0) lfoPh -= 1.0;
     double pr = 1.0;
     if (p.pitchAmt != 0.f) pr *= std::pow (2.0, p.pitchAmt * std::exp (-t / juce::jmax (0.003, (double) p.pitchTime)) / 12.0);
@@ -232,6 +291,28 @@ void HybridCore::process (double t, double gt, float& mid, float& side) noexcept
             }
             case XRole::mod: case XRole::off: break;
         }
+    }
+    // corde pincée (mono, au centre : elle ne suit ni l'unisson ni la hauteur ponctuelle)
+    if (ksLen > 0)
+    {
+        const float y = ks[(size_t) ksPos];
+        const float lpv = (1.f - ksS) * y + ksS * ksPrev; ksPrev = y;   // filtre de boucle (retard ksS)
+        const float ap = ksAp * (lpv - ksApY) + ksApX;                   // passe-tout de Thiran (retard fractionnaire)
+        ksApX = lpv; ksApY = ap;
+        ks[(size_t) ksPos] = ap * ksG;
+        ksPos = (ksPos + 1 == ksLen) ? 0 : ksPos + 1;
+        ksOut = y;
+        // ×2,6 : une corde pincée perd vite ses harmoniques hautes ; son niveau moyen rejoint celui des autres oscillateurs
+        m += y * p.ksLvl * std::sqrt ((double) nUni) * 2.6;
+    }
+    // formants : (1 - mix)·direct + mix·somme de 3 passe-bande, gain compensé
+    if (p.formMix > 0.001f)
+    {
+        double fm = 0, fsd = 0;
+        for (int k = 0; k < 3; ++k) { fm += fAmp[k] * fm_[k].bp (m, fG[k], fK); fsd += fAmp[k] * fs_[k].bp (s, fG[k], fK); }
+        const double c = 1.6;
+        m = (1.0 - p.formMix) * m + p.formMix * fm * c;
+        s = (1.0 - p.formMix) * s + p.formMix * fsd * c;
     }
     mid += (float) (m * scale);
     side += (float) (s * scale);

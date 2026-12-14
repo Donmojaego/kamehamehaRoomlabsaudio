@@ -50,6 +50,11 @@ struct SoundParams
     // emplacements d'effets du preset (0 à 3, dans l'ordre) : chorus, flanger, doubleur, petite réverb
     struct FxSlot { int type = 0; bool on = false; float mix = 0.3f, p1 = 0.5f, p2 = 0.5f; };
     std::array<FxSlot, 3> slots {};
+    // 0.5.0 : arpégiateur (synchronisé au tempo de l'hôte), finition du son (EQ de mixage), longueur des queues
+    struct Arp { bool on = false; int div = 4; int pattern = 0; int octaves = 1; float gate = 0.6f, swing = 0.f; };
+    Arp arp;
+    float eqHp = 20.f, eqMud = 0.f, eqAir = 0.f;    // passe-bas coupe-grave (Hz), creux bas-médium (dB ≤ 0), brillance (dB)
+    float tail = 0.6f;                              // 0 = queues courtes (reverb / delay serrés) … 1 = nappes longues
     // effets suggérés par le preset
     float fxReverb = 0.4f, fxDelay = 0.2f, fxDist = 0.f, fxStutter = 0.f;
 

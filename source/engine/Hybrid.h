@@ -21,12 +21,16 @@ struct WaveTable
         for (int i = 0; i < levels; ++i) if ((double) (1024 >> i) <= maxH) return i;
         return levels - 1;
     }
+    // 0.5.0 : interpolation cubique d'Hermite (4 points) au lieu de linéaire → harmoniques hautes plus nettes,
+    // moins de bruit d'interpolation. Table de taille+3 : t[0] = dernier point, puis size points, puis 2 points de garde.
     inline float read (int level, double phase) const noexcept
     {
         const float* t = lv[(size_t) level].data();
         const double x = (phase - std::floor (phase)) * size;
-        const int i = (int) x; const float f = (float) (x - i);
-        return t[i] + f * (t[i + 1] - t[i]);                          // table de taille+1 (point de garde)
+        const int i = juce::jmin ((int) x, size - 1); const float f = (float) (x - i);
+        const float y0 = t[i], y1 = t[i + 1], y2 = t[i + 2], y3 = t[i + 3];
+        const float c1 = 0.5f * (y2 - y0), c2 = y0 - 2.5f * y1 + 2.f * y2 - 0.5f * y3, c3 = 0.5f * (y3 - y0) + 1.5f * (y1 - y2);
+        return ((c3 * f + c2) * f + c1) * f + y1;
     }
 };
 
@@ -79,6 +83,11 @@ struct HybParams
     float lfoRate = 0.f, lfoVib = 0.f, lfoMorph = 0.f;
     // unisson (voix centrale juste, autres réparties symétriquement)
     int uniVoices = 1; float uniDetune = 0.f, uniWidth = 0.f;
+    float lfoDelay = 0.f;              // 0.5.0 : le vibrato / mouvement arrive progressivement (s)
+    // 0.5.0 : corde pincée (Karplus-Strong accordé : retard + passe-tout de Thiran + filtre de boucle)
+    float ksLvl = 0.f, ksDecay = 1.5f, ksBright = 0.5f, ksPick = 0.2f;
+    // 0.5.0 : formants (voyelles / corps d'instrument) : sax électronique, cordes, voix
+    float formMix = 0.f, formVowel = 0.f, formQ = 6.f;
     bool usesPartials = false;          // A ou B utilisent la forme tirée du son déposé
 };
 }
@@ -113,5 +122,13 @@ private:
     float noise() noexcept { rng ^= rng << 13; rng ^= rng >> 17; rng ^= rng << 5; return (float) ((double) rng / 4294967295.0 * 2.0 - 1.0); }
     float lpN = 0, bpN1 = 0, bpN2 = 0;        // souffle filtré
     float scale = 0.3f;
+    // corde pincée
+    static constexpr int ksMax = 4096;
+    std::array<float, ksMax> ks {}; int ksLen = 0, ksPos = 0; float ksG = 0.f, ksS = 0.5f, ksAp = 0.f, ksApX = 0.f, ksApY = 0.f, ksPrev = 0.f, ksOut = 0.f;
+    // formants (3 passe-bande, mid et side)
+    struct Bp { double ic1 = 0, ic2 = 0; inline double bp (double x, double g, double k) noexcept {
+        const double v3 = x - ic2, v1 = (ic1 + g * v3) / (1.0 + g * (g + k)), v2 = ic2 + g * v1;
+        ic1 = 2 * v1 - ic1; ic2 = 2 * v2 - ic2; return v1 * k; } };
+    Bp fm_[3], fs_[3]; double fG[3] {}, fK = 0.2, fAmp[3] {};
 };
 }

@@ -66,6 +66,19 @@ private:
     static constexpr double previewHold = 0.7, previewMax = 3.0;      // durée tenue, durée maximale avec la queue
     Voice* startVoice (int note, float vel, bool preview);
     juce::SmoothedValue<float> sTrim { 1.f };
+    // 0.5.0 : finition du son (EQ de mixage par preset : coupe-grave, creux bas-médium, brillance)
+    struct Bq { double b0 = 1, b1 = 0, b2 = 0, a1 = 0, a2 = 0, z1 = 0, z2 = 0;
+                inline float run (float x) noexcept { const double y = b0 * x + z1; z1 = b1 * x - a1 * y + z2; z2 = b2 * x - a2 * y; return (float) y; }
+                void setFrom (const Bq& c) noexcept { b0 = c.b0; b1 = c.b1; b2 = c.b2; a1 = c.a1; a2 = c.a2; } };
+    Bq eqHp[2], eqMud[2], eqAir[2]; const Program* eqFor = nullptr;
+    void updateEq (const SoundParams& p);
+    // 0.5.0 : arpégiateur
+    void arpNoteOn (int note, float vel);
+    void arpNoteOff (int note);
+    void arpStep();
+    void renderSpan (float* mid, float* side, int n);
+    std::vector<int> arpHeld; float arpVel = 0.8f; int arpIndex = 0, arpDir = 1, arpNote = -1;
+    double arpToStep = 0, arpToGate = -1, arpStepLen = 0, arpSinceStep = 1e9, curBpm = 120; bool arpActive = false, hostPlaying = false; long long arpCount = 0;
     bool sustainPedal = false; std::array<bool, 128> heldBySustain {};
 };
 }

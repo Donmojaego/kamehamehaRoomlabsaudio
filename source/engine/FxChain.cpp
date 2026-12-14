@@ -182,7 +182,7 @@ void FxChain::prepare (double sampleRate, int maxBlock)
 {
     sr = sampleRate;
     for (auto* s : { &sRev, &sDel, &sDist, &sCol, &sStut }) s->reset (sr, 0.03);
-    sMaster.reset (sr, 0.05);
+    sMaster.reset (sr, 0.05); sTail.reset (sr, 0.2); tailSet = -1.f;
     dl.assign ((size_t) (sr * 2.1), 0.f); dr.assign ((size_t) (sr * 2.1), 0.f);
     const int mb = juce::jmax (16, maxBlock);
     wet.setSize (2, mb); drv.setSize (1, mb); dArr.assign ((size_t) mb, 0.f);
@@ -224,6 +224,14 @@ void FxChain::process (const float* mid, const float* side, juce::AudioBuffer<fl
     const int dTime = juce::jlimit (1, (int) dl.size() - 1, (int) (0.75 * 60.0 / bpm * sr));   // croche pointée
     const float lpA = std::exp (-2.f * juce::MathConstants<float>::pi * 3200.f / (float) sr);
     if (playing) stutPhase = std::fmod (ppq * 4.0, 1.0);      // calé sur la grille de l'hôte
+    // 0.5.0 : queues selon le preset (pluck / keys courts, nappes longues)
+    if (std::abs (tail - tailSet) > 0.01f)
+    {
+        tailSet = tail;
+        juce::dsp::Reverb::Parameters rp; rp.roomSize = 0.45f + 0.43f * tail; rp.damping = 0.6f - 0.2f * tail; rp.width = 1.f; rp.wetLevel = 1.f; rp.dryLevel = 0.f;
+        reverbL.setParameters (rp);
+    }
+    sTail.setTargetValue (tail);
 
     if (drv.getNumSamples() < n) { drv.setSize (1, n, false, false, true); dArr.resize ((size_t) n); }
     if (wet.getNumSamples() < n) wet.setSize (2, n, false, false, true);
@@ -280,7 +288,7 @@ void FxChain::process (const float* mid, const float* side, juce::AudioBuffer<fl
         stutPhase += stutHz / sr; if (stutPhase >= 1.0) stutPhase -= 1.0;
         // delay stéréo croisé avec passe-bas dans la boucle
         const int rIdx = (dIdx - dTime + (int) dl.size()) % (int) dl.size();
-        const float fb = 0.2f + dvl * 0.5f;
+        const float fb = 0.12f + dvl * (0.22f + 0.33f * sTail.getNextValue());
         dLpL = (1 - lpA) * dl[(size_t) rIdx] + lpA * dLpL;
         dLpR = (1 - lpA) * dr[(size_t) rIdx] + lpA * dLpR;
         dl[(size_t) dIdx] = x + dLpR * fb;
