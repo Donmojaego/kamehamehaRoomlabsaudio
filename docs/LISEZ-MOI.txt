@@ -26,6 +26,15 @@ Le bouton rond en bas à droite change l'apparence : Bleu, Rouge, Manga.
 Paramètres : fenêtre d'analyse, module (M1 granulaire + additif, M2 FM / modal),
 répartition du tirage aléatoire, variation des régénérations, nettoyage de la bibliothèque.
 
+NOUVEAU DANS LA 0.6.1
+- Plus stable dans le DAW : le moteur ne réserve ni ne libère plus de mémoire pendant le jeu
+  (changement de preset, édition en direct, arpège, gros blocs audio, piste mono). Fini les risques
+  de craquements et de plantages liés à la mémoire, vérifié par un test automatique dédié.
+- Un preset modifié en direct pendant qu'une note sonne ne peut plus faire planter le plugin.
+- Le dé-écrêtage ne touche plus les sons propres (sommet d'un son grave, plateau d'un carré) :
+  seuls les vrais écrêtages sont redessinés.
+- Une note volée (9e note tenue) s'éteint en 3 ms au lieu d'être coupée net.
+
 NOUVEAU DANS LA 0.6.0
 - Nettoyage automatique et invisible de chaque son déposé, avant la création du preset :
   dé-écrêtage (les crêtes écrêtées sont redessinées), dé-clic (craquements et clics isolés

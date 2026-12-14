@@ -272,6 +272,15 @@ int main (int argc, char** argv)
         check (std::abs (sw.appliedGainDb - 30.f) < 0.1f && pw <= 0.5624f, "sample très faible (-50 dBFS) remonté de +30 dB (maximum, pour ne pas remonter le bruit) à "_u + db (pw) + " dBFS ; le gain automatique du preset complète"_u);
         // ---- 0.6.0 : module de nettoyage (dé-clic, débruitage, lissage du spectre)
         auto sine = [&] (double f, double a, int len) { juce::AudioBuffer<float> b (1, len); for (int i = 0; i < len; ++i) b.setSample (0, i, (float) (a * std::sin (juce::MathConstants<double>::twoPi * f * i / rate))); return b; };
+        // 0.6.1 : un son propre n'est jamais « dé-écrêté » (sommet naturel d'un grave, plateau d'un carré)
+        {
+            int falseRuns = 0;
+            for (double f : { 40.0, 98.0, 220.0 }) { kmh::SampleData s; s.build (sine (f, 0.5, (int) rate), rate, f); falseRuns += s.cleanReport.clippedRuns; }
+            juce::AudioBuffer<float> sq (1, (int) rate);
+            for (int i = 0; i < sq.getNumSamples(); ++i) sq.setSample (0, i, std::fmod (110.0 * i / rate, 1.0) < 0.5 ? 0.5f : -0.5f);
+            kmh::SampleData s; s.build (sq, rate, 110.0); falseRuns += s.cleanReport.clippedRuns;
+            check (falseRuns == 0, "dé-écrêtage : sinus 40 / 98 / 220 Hz et carré propres non touchés ("_u + juce::String (falseRuns) + " plateau redessiné)"_u);
+        }
         {
             auto c = sine (220, 0.4, (int) rate * 2);
             for (int k = 1; k <= 6; ++k) c.setSample (0, k * 12000 + 37, c.getSample (0, k * 12000 + 37) + (k % 2 ? 0.5f : -0.5f));

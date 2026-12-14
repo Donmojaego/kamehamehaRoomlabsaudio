@@ -60,14 +60,8 @@ void KamehamehaProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::
         }
     hostBpm = bpm;
 
-    if (buffer.getNumChannels() >= 2)
-        engine.render (buffer, midi, n, pReverb->load(), pDelay->load(), pDist->load(), pStutter->load(), pMaster->load(), bpm, ppq, playing);
-    else
-    {
-        juce::AudioBuffer<float> tmp (2, n);
-        engine.render (tmp, midi, n, pReverb->load(), pDelay->load(), pDist->load(), pStutter->load(), pMaster->load(), bpm, ppq, playing);
-        buffer.copyFrom (0, 0, tmp, 0, 0, n); buffer.addFrom (0, 0, tmp, 1, 0, n); buffer.applyGain (0.5f);
-    }
+    // stéréo ou mono (le moteur fait lui-même la moyenne en mono, sans tampon alloué ici)
+    engine.render (buffer, midi, n, pReverb->load(), pDelay->load(), pDist->load(), pStutter->load(), pMaster->load(), bpm, ppq, playing);
     for (int c = buffer.getNumChannels(); --c >= 2;) buffer.clear (c, 0, n);
     if (! license.allowed()) { if (wasLicensed) buffer.applyGainRamp (0, n, 1.f, 0.f); else buffer.clear(); wasLicensed = false; }
     else wasLicensed = true;
@@ -91,9 +85,7 @@ bool KamehamehaProcessor::loadPreset (const juce::var& preset, bool applyFx)
     prog->prepareTables();
     kmh::Engine::calibrate (*prog);                            // niveau cohérent d'un preset à l'autre
 
-    graveyard.push_back (engine.getProgram());
-    while (graveyard.size() > 4) graveyard.pop_front();
-    engine.setProgram (prog);
+    engine.setProgram (prog);                                  // l'ancien preset est libéré par le moteur quand plus rien ne le joue
     currentPreset = preset;
 
     if (applyFx)
@@ -118,8 +110,6 @@ bool KamehamehaProcessor::applyEdit (const juce::var& params)
     prog->params.module = gm == 3 && params.getProperty ("hyb", juce::var()).isObject() ? 3 : gm == 2 ? 2 : 1;
     prog->params.sampleMode = prog->params.module != 3 && params.getProperty ("mode", "synth").toString() == "sample" && prog->clean.ok();
     prog->prepareTables();
-    graveyard.push_back (cur);
-    while (graveyard.size() > 6) graveyard.pop_front();
     engine.setProgram (prog, true);
     auto copy = juce::JSON::parse (juce::JSON::toString (currentPreset));
     if (auto* o = copy.getDynamicObject()) o->setProperty ("params", params);

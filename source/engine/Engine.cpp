@@ -49,12 +49,15 @@ void Engine::calibrate (Program& prog)
     if (peak > 1e-5f) prog.trim = juce::jmax (0.35f, juce::jmin (prog.trim, 0.45f / peak));
 }
 
-void Engine::prepare (double sampleRate, int maxBlock)
+void Engine::prepare (double sampleRate, int maxBlockSize)
 {
     sr = sampleRate;
+    maxBlock = juce::jmax (16, maxBlockSize);
     sTrim.reset (sr, 0.02);
-    mono.assign ((size_t) juce::jmax (16, maxBlock), 0.f);
-    side.assign ((size_t) juce::jmax (16, maxBlock), 0.f);
+    mono.assign ((size_t) maxBlock, 0.f);
+    side.assign ((size_t) maxBlock, 0.f);
+    outL.assign ((size_t) maxBlock, 0.f);
+    outR.assign ((size_t) maxBlock, 0.f);
     fx.prepare (sr, maxBlock);
     for (auto& v : voices) v.release (true);
     for (auto& l : levels) l.store (0.f);
@@ -62,15 +65,53 @@ void Engine::prepare (double sampleRate, int maxBlock)
 
 void Engine::setProgram (std::shared_ptr<const Program> prog, bool keepNotes)
 {
-    const juce::SpinLock::ScopedLockType sl (progLock);
-    program = std::move (prog);
+    const std::lock_guard<std::mutex> lock (slotWriteLock);
+    // ordre de lecture important : emplacement publié, puis celui du fil audio, puis le masque des notes actives
+    const int pub = published.load(), cur = audioSlot.load();
+    const auto used = inUse.load();
+    int target = -1;
+    for (int k = 0; k < numProgramSlots; ++k)
+    {
+        if (k == pub || k == cur || ((used >> k) & 1u) != 0) continue;
+        slots[(size_t) k].reset();                 // libération ici, jamais sur le fil audio
+        slotPtr[(size_t) k] = nullptr;
+        if (target < 0) target = k;
+    }
+    if (target < 0) { jassertfalse; return; }      // impossible : 16 emplacements pour 8 voix + 2
+    slots[(size_t) target] = std::move (prog);
+    slotPtr[(size_t) target] = slots[(size_t) target].get();
+    slotKeepNotes[(size_t) target].store (keepNotes);
+    published.store (target);
     if (! keepNotes) panic = true;     // les notes en cours s'arrêtent vite (changement de preset)
 }
 
 std::shared_ptr<const Program> Engine::getProgram() const
 {
-    const juce::SpinLock::ScopedLockType sl (progLock);
-    return program;
+    const std::lock_guard<std::mutex> lock (slotWriteLock);
+    const int pub = published.load();
+    return pub >= 0 ? slots[(size_t) pub] : nullptr;
+}
+
+// fil audio : prend le preset publié. L'emplacement est annoncé (audioSlot) puis revérifié : si un autre preset a été
+// publié entre-temps, on recommence ; l'emplacement lu ne peut donc jamais être libéré par setProgram.
+void Engine::acquireProgram() noexcept
+{
+    int s = published.load();
+    bool stable = false;
+    for (int guard = 0; guard < 8 && ! stable; ++guard)
+    {
+        audioSlot.store (s);
+        const int again = published.load();
+        stable = again == s;
+        s = again;
+    }
+    if (! stable) { audioSlot.store (playingSlot); return; }   // publications en rafale : on garde le preset courant ce bloc-ci
+    if (s != playingSlot)
+    {
+        playingSlot = s;
+        playing = s >= 0 ? slotPtr[(size_t) s] : nullptr;
+        eqFor = nullptr;                                         // finition recalculée pour le nouveau preset
+    }
 }
 
 void Engine::allNotesOff() { panic = true; }
@@ -86,9 +127,10 @@ void Engine::noteOn (int note, float vel)
 // (calé sur sa grille quand il joue). Motifs : 0 montant, 1 descendant, 2 aller-retour, 3 aléatoire, 4 ordre joué.
 void Engine::arpNoteOn (int note, float vel)
 {
-    if (std::find (arpHeld.begin(), arpHeld.end(), note) == arpHeld.end()) arpHeld.push_back (note);
+    int* const end = arpHeld.data() + arpNumHeld;
+    if (std::find (arpHeld.data(), end, note) == end && arpNumHeld < (int) arpHeld.size()) arpHeld[(size_t) arpNumHeld++] = note;
     arpVel = vel;
-    if (arpHeld.size() == 1)
+    if (arpNumHeld == 1)
     {
         arpIndex = 0; arpDir = 1; arpCount = 0;
         if (arpSinceStep > arpStepLen * 0.5) { arpToStep = 0; }   // premier pas tout de suite
@@ -97,8 +139,8 @@ void Engine::arpNoteOn (int note, float vel)
 
 void Engine::arpNoteOff (int note)
 {
-    arpHeld.erase (std::remove (arpHeld.begin(), arpHeld.end(), note), arpHeld.end());
-    if (arpHeld.empty() && arpNote >= 0)
+    arpNumHeld = (int) (std::remove (arpHeld.data(), arpHeld.data() + arpNumHeld, note) - arpHeld.data());
+    if (arpNumHeld == 0 && arpNote >= 0)
     {
         for (auto& v : voices) if (v.isActive() && ! v.isReleased() && ! v.preview && v.getNote() == arpNote) v.release (false);
         arpNote = -1; arpToGate = -1;
@@ -107,13 +149,15 @@ void Engine::arpNoteOff (int note)
 
 void Engine::arpStep()
 {
-    if (playing == nullptr || arpHeld.empty()) return;
+    if (playing == nullptr || arpNumHeld == 0) return;
     const auto& A = playing->params.arp;
-    std::vector<int> base (arpHeld);
-    if (A.pattern != 4) std::sort (base.begin(), base.end());
-    std::vector<int> seq;
-    for (int o = 0; o < A.octaves; ++o) for (int n : base) if (n + 12 * o <= 127) seq.push_back (n + 12 * o);
-    const int N = (int) seq.size();
+    std::array<int, 128> base;
+    std::copy (arpHeld.data(), arpHeld.data() + arpNumHeld, base.data());
+    if (A.pattern != 4) std::sort (base.data(), base.data() + arpNumHeld);
+    int N = 0;
+    for (int o = 0; o < A.octaves; ++o)
+        for (int k = 0; k < arpNumHeld; ++k)
+            if (base[(size_t) k] + 12 * o <= 127) arpSeq[(size_t) N++] = base[(size_t) k] + 12 * o;
     if (N == 0) return;
     int idx = 0;
     switch (A.pattern)
@@ -125,7 +169,7 @@ void Engine::arpStep()
     }
     ++arpCount;
     if (arpNote >= 0) for (auto& v : voices) if (v.isActive() && ! v.isReleased() && ! v.preview && v.getNote() == arpNote) v.release (false);
-    arpNote = seq[(size_t) idx];
+    arpNote = arpSeq[(size_t) idx];
     // accent léger sur le premier pas du temps : l'arpège respire
     const float accent = (arpCount % (unsigned) A.div) == 1 ? 1.f : 0.86f;
     startVoice (arpNote, juce::jlimit (0.05f, 1.f, arpVel * accent), false);
@@ -140,7 +184,7 @@ void Engine::renderSpan (float* mid, float* sd, int n)
     while (done < n && ++guard < 4096)
     {
         double next = n - done;
-        if (! arpHeld.empty()) next = juce::jmin (next, juce::jmax (0.0, arpToStep));
+        if (arpNumHeld > 0) next = juce::jmin (next, juce::jmax (0.0, arpToStep));
         if (arpToGate >= 0) next = juce::jmin (next, juce::jmax (0.0, arpToGate));
         const int c = juce::jmin (n - done, (int) std::ceil (next));
         if (c > 0)
@@ -153,14 +197,14 @@ void Engine::renderSpan (float* mid, float* sd, int n)
             if (arpNote >= 0) for (auto& v : voices) if (v.isActive() && ! v.isReleased() && ! v.preview && v.getNote() == arpNote) v.release (false);
             arpToGate = -1;
         }
-        if (! arpHeld.empty() && arpToStep <= 0)
+        if (arpNumHeld > 0 && arpToStep <= 0)
         {
             arpStep();
             // swing : un pas sur deux arrive un peu plus tard
             const float sw = playing != nullptr ? playing->params.arp.swing : 0.f;
             arpToStep += arpStepLen * ((arpCount % 2) == 1 ? (1.0 + sw) : (1.0 - sw));
         }
-        if (arpHeld.empty()) arpToStep = 0;
+        if (arpNumHeld == 0) arpToStep = 0;
     }
     if (done < n) renderVoices (mid + done, sd + done, n - done);
 }
@@ -194,6 +238,7 @@ Voice* Engine::startVoice (int note, float vel, bool preview)
     seed = seed * 1664525u + 1013904223u;
     const auto& P = *playing;
     target->start (note, vel, P.params, P.clean.ok() ? &P.clean : nullptr, sr, seed, P.partialsTable.get());
+    target->progSlot = playingSlot;
     target->order = ++counter;
     target->preview = preview;
     if (! preview) { heldBySustain[(size_t) note] = false; notesPlayed.fetch_add (1); }
@@ -216,25 +261,37 @@ void Engine::renderVoices (float* mid, float* sd, int n)
 void Engine::render (juce::AudioBuffer<float>& out, const juce::MidiBuffer& midi, int numSamples,
                      float reverb, float delay, float dist, float stutter, float master, double bpm, double ppq, bool isPlaying)
 {
+    auto* L = out.getWritePointer (0);
+    auto* R = out.getNumChannels() > 1 ? out.getWritePointer (1) : nullptr;
+    // sortie mono : rendu stéréo dans un tampon préparé, puis moyenne des deux côtés
+    // blocs plus longs que prévu (rendu hors ligne, certains hôtes) : rendus en morceaux, jamais de redimensionnement
+    const double beatsPerSample = (bpm > 0 ? bpm : 120.0) / 60.0 / sr;
+    for (int start = 0; start < numSamples; start += maxBlock)
     {
-        const juce::SpinLock::ScopedTryLockType sl (progLock);
-        if (sl.isLocked() && playing != program)
-        {
-            retired = playing;          // les voix qui s'éteignent lisent encore l'ancien sample
-            playing = program;
-        }
+        const int n = juce::jmin (maxBlock, numSamples - start);
+        const bool last = start + n >= numSamples;
+        const double ppqAt = ppq + start * beatsPerSample;
+        if (R != nullptr) { renderBlock (L + start, R + start, midi, start, n, last, reverb, delay, dist, stutter, master, bpm, ppqAt, isPlaying); continue; }
+        renderBlock (outL.data(), outR.data(), midi, start, n, last, reverb, delay, dist, stutter, master, bpm, ppqAt, isPlaying);
+        for (int i = 0; i < n; ++i) L[start + i] = 0.5f * (outL[(size_t) i] + outR[(size_t) i]);
     }
-    if (panic.exchange (false)) { for (auto& v : voices) v.release (true); arpHeld.clear(); arpNote = -1; arpToGate = -1; }
+}
+
+void Engine::renderBlock (float* L, float* R, const juce::MidiBuffer& midi, int start, int numSamples, bool lastChunk,
+                          float reverb, float delay, float dist, float stutter, float master, double bpm, double ppq, bool isPlaying)
+{
+    acquireProgram();
+    if (panic.exchange (false)) { for (auto& v : voices) v.release (true); arpNumHeld = 0; arpNote = -1; arpToGate = -1; }
     // arpégiateur : actif selon le preset ; pas calé sur le tempo (et la grille) de l'hôte
     {
         const bool want = playing != nullptr && playing->params.arp.on;
-        if (want != arpActive) { arpHeld.clear(); if (arpNote >= 0) for (auto& v : voices) if (v.getNote() == arpNote) v.release (false); arpNote = -1; arpToGate = -1; arpActive = want; }
+        if (want != arpActive) { arpNumHeld = 0; if (arpNote >= 0) for (auto& v : voices) if (v.getNote() == arpNote) v.release (false); arpNote = -1; arpToGate = -1; arpActive = want; }
         curBpm = juce::jlimit (40.0, 300.0, bpm > 0 ? bpm : 120.0);
         if (arpActive)
         {
             const int div = playing->params.arp.div;
             arpStepLen = sr * 60.0 / curBpm / div;
-            if (isPlaying && ! arpHeld.empty())
+            if (isPlaying && arpNumHeld > 0)
             {
                 // recalage sur la grille de l'hôte (sans double déclenchement au bord d'un bloc)
                 const double stepPos = ppq * div, fr = stepPos - std::floor (stepPos);
@@ -246,7 +303,7 @@ void Engine::render (juce::AudioBuffer<float>& out, const juce::MidiBuffer& midi
         hostPlaying = isPlaying;
     }
     // finition du son : recalculée quand le preset change
-    if (playing != nullptr && eqFor != playing.get()) { updateEq (playing->params); eqFor = playing.get(); }
+    if (playing != nullptr && eqFor != playing) { updateEq (playing->params); eqFor = playing; }
     // pré-écoute : une nouvelle remplace la précédente ; elle se relâche seule, sa queue est bornée ; Stop ne touche qu'elle
     {
         const int pn = previewReq.exchange (-1);
@@ -266,16 +323,18 @@ void Engine::render (juce::AudioBuffer<float>& out, const juce::MidiBuffer& midi
         }
         previewOn.store (any);
     }
-    if ((int) mono.size() < numSamples) mono.resize ((size_t) numSamples);
-    if ((int) side.size() < numSamples) side.resize ((size_t) numSamples);
+    jassert (numSamples <= (int) mono.size());
     std::fill (mono.begin(), mono.begin() + numSamples, 0.f);
     std::fill (side.begin(), side.begin() + numSamples, 0.f);
 
     int pos = 0;
     for (const auto meta : midi)
     {
+        const int rel = meta.samplePosition - start;
+        if (rel < 0) continue;                         // événement d'un morceau précédent
+        if (rel >= numSamples && ! lastChunk) break;   // il appartient à un morceau suivant
+        const int at = juce::jmin (numSamples, rel);
         const auto m = meta.getMessage();
-        const int at = juce::jlimit (0, numSamples, meta.samplePosition);
         if (at > pos) { renderSpan (mono.data() + pos, side.data() + pos, at - pos); pos = at; }
         if (m.isNoteOn()) noteOn (m.getNoteNumber(), juce::jlimit (0.05f, 1.f, m.getFloatVelocity()));
         else if (m.isNoteOff()) noteOff (m.getNoteNumber());
@@ -311,7 +370,7 @@ void Engine::render (juce::AudioBuffer<float>& out, const juce::MidiBuffer& midi
         else c.on = false;
     }
     fx.tail = playing != nullptr ? playing->params.tail : 0.6f;
-    fx.process (mono.data(), side.data(), out, numSamples, reverb, delay, dist, colour, stutter, master, bpm, ppq, isPlaying);
+    fx.process (mono.data(), side.data(), L, R, numSamples, reverb, delay, dist, colour, stutter, master, bpm, ppq, isPlaying);
 
     // niveaux par note pour l'interface (orbe, touches)
     std::array<float, 128> lv {};
@@ -326,6 +385,9 @@ void Engine::render (juce::AudioBuffer<float>& out, const juce::MidiBuffer& midi
         }
     for (int k = 0; k < 128; ++k) levels[(size_t) k].store (lv[(size_t) k], std::memory_order_relaxed);
     numActive = act;
-    if (act == 0 && retired != nullptr) retired.reset();
+    // emplacements encore lus : le preset courant et celui de chaque note active (setProgram ne les libère pas)
+    juce::uint32 mask = playingSlot >= 0 ? (1u << playingSlot) : 0u;
+    for (auto& v : voices) if (v.isActive() && v.progSlot >= 0) mask |= 1u << v.progSlot;
+    inUse.store (mask);
 }
 }
