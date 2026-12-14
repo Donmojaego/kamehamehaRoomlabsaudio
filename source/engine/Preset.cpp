@@ -32,7 +32,7 @@ namespace
     };
 }
 
-void SampleData::build (const juce::AudioBuffer<float>& raw, double sampleRate)
+void SampleData::build (const juce::AudioBuffer<float>& raw, double sampleRate, double rootHz)
 {
     rate = sampleRate > 0 ? sampleRate : 44100.0;
     length = raw.getNumSamples();
@@ -49,6 +49,9 @@ void SampleData::build (const juce::AudioBuffer<float>& raw, double sampleRate)
     }
     inputPeakDb = (float) juce::Decibels::gainToDecibels (inPk, -120.0);
 
+    // 0.6.0 — module de nettoyage invisible : dé-écrêtage, dé-clic, débruitage, lissage du spectre
+    cleanSample (x, rate, rootHz, cleanReport);
+
     // passe-haut 20 Hz (2e ordre) puis retrait du DC résiduel
     auto hp = BQ::hp (20.0, 0.7071, rate);
     double mean = 0;
@@ -56,7 +59,7 @@ void SampleData::build (const juce::AudioBuffer<float>& raw, double sampleRate)
     mean /= (double) length;
     for (auto& v : x) v -= mean;
 
-    // niveau : crête -6 dBFS, sans dépasser -18 dBFS RMS sur les parties tenues, +24 dB au maximum
+    // niveau : crête -5 dBFS (demande du 14/12/2026), +30 dB au maximum (sons très faibles)
     double pk = 0; for (auto v : x) pk = juce::jmax (pk, std::abs (v));
     if (pk < 1e-7) { length = 0; return; }
     const int win = juce::jmax (64, (int) (0.05 * rate)), hop = win / 2;
@@ -74,9 +77,9 @@ void SampleData::build (const juce::AudioBuffer<float>& raw, double sampleRate)
         std::sort (loud.begin(), loud.end());
         rmsSus = loud.empty() ? top : loud[(size_t) ((loud.size() - 1) * 3 / 4)];
     }
-    double g = 0.501187 / pk;                                  // -6 dBFS crête
-    if (rmsSus > 1e-7) g = juce::jmin (g, 0.125893 / rmsSus);  // -18 dBFS RMS
-    g = juce::jmin (g, 15.85);                                 // +24 dB max (sons très faibles)
+    const double g = juce::jmin (0.562341 / pk, 31.62);
+    // gain de lecture du moteur : ramène les parties tenues à -18 dBFS RMS au plus (les grains et le mélange restent dosés comme avant)
+    engineGain = rmsSus > 1e-9 ? (float) juce::jmin (1.0, 0.125893 / (rmsSus * g)) : 1.f;
     appliedGainDb = (float) juce::Decibels::gainToDecibels (g);
 
     // fondus 5 ms (cosinus) au début et à la fin

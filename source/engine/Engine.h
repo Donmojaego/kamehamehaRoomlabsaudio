@@ -19,7 +19,7 @@ struct Program
     float trim = 1.f;                  // gain automatique du preset (niveaux cohérents d'un preset à l'autre)
     float measured = 0.f;              // niveau mesuré avant correction (rapport de tests)
     bool hasSample() const { return sample.getNumSamples() > 64; }
-    void prepareSample() { clean.build (sample, sampleRate); }
+    void prepareSample() { clean.build (sample, sampleRate, (double) params.root); }
 };
 
 class Engine

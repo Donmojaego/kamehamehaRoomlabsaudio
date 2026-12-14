@@ -13,7 +13,10 @@ const src={
  // 0.3.0 : cas difficiles — sample déjà saturé et collé à 0 dBFS (avec DC), sample très faible (-50 dB), accord dense en carrés
  sature:mk(2,t=>Math.max(-1,Math.min(1,Math.tanh(6*Math.sin(2*Math.PI*98*t))*1.3+0.15))),
  faible:mk(2,t=>0.003*Math.sin(2*Math.PI*330*t)*Math.exp(-t*0.5)),
- accordDense:mk(3,t=>[130.8,164.8,196,246.9].reduce((a,f)=>a+Math.sign(Math.sin(2*Math.PI*f*t))*0.3,0))};
+ accordDense:mk(3,t=>[130.8,164.8,196,246.9].reduce((a,f)=>a+Math.sign(Math.sin(2*Math.PI*f*t))*0.3,0)),
+ // 0.6.0 : vrai cas « sale » — voix tenue avec vibrato, souffle de fond, craquements, écrêtage dur
+ sale:mk(2.5,t=>{ph+=196*(1+0.004*Math.sin(2*Math.PI*5*t))/sr;let v=0;for(let h=1;h<=14;h++){const f=196*h,fo=Math.exp(-(((f-700)/350)**2))+0.6*Math.exp(-(((f-2500)/500)**2))+0.15;v+=fo*Math.sin(2*Math.PI*h*ph)/Math.sqrt(h)}
+   v=v*0.35*Math.min(1,t*20)+0.02*(Math.random()*2-1);if(Math.random()<0.0004)v+=(Math.random()<0.5?-0.8:0.8);return Math.max(-0.6,Math.min(0.6,v))/0.6})};
 let n=0;const list=[];
 for(const[name,raw]of Object.entries(src))for(const mod of['m1','m2'])for(const mode of['sample','synth']){const hist=[];for(const seed of[1,2]){
   const x=cleanSrc(raw,sr);                       // comme l'interface : le son est nettoyé avant l'analyse

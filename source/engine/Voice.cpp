@@ -202,7 +202,7 @@ void Voice::start (int n, float vel, const SoundParams& params, const SampleData
             // somme des grains plafonnée : gain en 1/√(grains superposés)
             // 0.5.0 : grains alignés (en partie cohérents)
             const float ov = juce::jmax (1.f, p.density * p.grain);
-            grainAmp = 1.4f * vel / std::pow (juce::jmax (1.f, 0.5f * ov), 0.75f);   // entre somme cohérente (1/N) et aléatoire (1/√N)
+            grainAmp = 1.4f * vel * sample->engineGain / std::pow (juce::jmax (1.f, 0.5f * ov), 0.75f);   // entre somme cohérente (1/N) et aléatoire (1/√N)
             nextGrainIn = 0; grainEndAt = 1e9; lastGrain = -1;
             srcPeriod = p.root > 25.f && p.root < 3000.f ? sample->rate / p.root : 0.0;
             // finition du sample : coupe-grave sous la note (le grave ne déborde plus), creux doux à 3,2 kHz
@@ -399,7 +399,7 @@ void Voice::render (float* outMid, float* outSide, int numSamples, double blockS
                 const double remaining = (srcLen - 3.0 - smpPos) / smpRate;
                 if (remaining > 0)
                 {
-                    sm = 0.03 * SampleData::read (smpLevel, srcLen, smpPos) * juce::jmin (1.0, remaining / endFade);
+                    sm = 0.03 * sample->engineGain * SampleData::read (smpLevel, srcLen, smpPos) * juce::jmin (1.0, remaining / endFade);
                     smpPos += smpRate;
                 }
             }

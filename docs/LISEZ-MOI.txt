@@ -26,6 +26,15 @@ Le bouton rond en bas à droite change l'apparence : Bleu, Rouge, Manga.
 Paramètres : fenêtre d'analyse, module (M1 granulaire + additif, M2 FM / modal),
 répartition du tirage aléatoire, variation des régénérations, nettoyage de la bibliothèque.
 
+NOUVEAU DANS LA 0.6.0
+- Nettoyage automatique et invisible de chaque son déposé, avant la création du preset :
+  dé-écrêtage (les crêtes écrêtées sont redessinées), dé-clic (craquements et clics isolés
+  retirés, sans toucher aux attaques), débruitage doux (souffle de fond, au plus -12 dB ; un son
+  dont le bruit est la matière, comme la pluie, n'est pas débruité), puis normalisation à
+  -5 dBFS de crête.
+- Spectre plus lisse : les zones de fréquences plus fortes de 5 dB que la moyenne du sample sont
+  rabaissées (au plus -8 dB ; le grave et la fondamentale sont protégés).
+
 NOUVEAU DANS LA 0.5.0
 - Plus de variété : 10 familles au lieu de 6. En plus de sub, basse, pluck, lead, pad et keys :
   cordes (ensemble, solo, pizzicato), vents électroniques (sax, flûte, cuivres),

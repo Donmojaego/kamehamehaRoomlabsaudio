@@ -4,6 +4,7 @@
 #include <vector>
 #include <array>
 #include "Hybrid.h"
+#include "SampleClean.h"
 
 namespace kmh
 {
@@ -71,6 +72,10 @@ struct SampleData
     int length = 0;
     double rate = 44100;
     float appliedGainDb = 0.f, inputPeakDb = -120.f;
+    // 0.6.0 : le sample est rangé normalisé à -5 dBFS crête ; le moteur le lit avec ce gain
+    // (niveau interne inchangé : -18 dBFS RMS sur les parties tenues, comme avant)
+    float engineGain = 1.f;
+    CleanReport cleanReport;
 
     bool ok() const noexcept { return length > 64; }
     const float* forRate (double r) const noexcept
@@ -89,6 +94,6 @@ struct SampleData
         return y1 + 0.5f * t * (y2 - y0 + t * (2.f * y0 - 5.f * y1 + 4.f * y2 - y3 + t * (3.f * (y1 - y2) + y3 - y0)));
     }
     // Construit les données à partir du sample brut (mono, canal 0). Le buffer d'origine n'est jamais modifié.
-    void build (const juce::AudioBuffer<float>& raw, double sampleRate);
+    void build (const juce::AudioBuffer<float>& raw, double sampleRate, double rootHz = 0.0);
 };
 }

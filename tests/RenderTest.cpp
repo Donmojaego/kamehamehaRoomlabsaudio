@@ -260,7 +260,8 @@ int main (int argc, char** argv)
         for (auto v : sd.level[0]) { pk = juce::jmax (pk, std::abs (v)); mean += v; finite &= std::isfinite (v); }
         mean /= juce::jmax (1, sd.length);
         check (finite, "échantillons NaN / Inf remplacés par 0"_u);
-        check (pk <= 0.502f, "sample saturé collé à 0 dBFS : crête ramenée à "_u + db (pk) + " dBFS (≤ -6)"_u);
+        check (std::abs (juce::Decibels::gainToDecibels (pk) + 5.f) < 0.3f, "sample saturé collé à 0 dBFS : crête normalisée à "_u + db (pk) + " dBFS (visé -5)"_u);
+        check (sd.cleanReport.clippedRuns > 50, "dé-écrêtage : "_u + juce::String (sd.cleanReport.clippedRuns) + " plateaux écrêtés redessinés"_u);
         check (std::abs (mean) < 1e-3, "offset DC retiré (moyenne "_u + juce::String (mean, 6) + ")"_u);
         check (std::abs (sd.level[0].front()) < 1e-3f && std::abs (sd.level[0].back()) < 1e-3f, "fondus de 5 ms au début et à la fin"_u);
         check (raw.getSample (0, 3000) != 0.f, "le sample d'origine reste intact (copie séparée pour le moteur)"_u);
@@ -268,7 +269,55 @@ int main (int argc, char** argv)
         for (int i = 0; i < weak.getNumSamples(); ++i) weak.setSample (0, i, 0.003f * (float) std::sin (juce::MathConstants<double>::twoPi * 330 * i / rate));
         kmh::SampleData sw; sw.build (weak, rate);
         float pw = 0; for (auto v : sw.level[0]) pw = juce::jmax (pw, std::abs (v));
-        check (std::abs (sw.appliedGainDb - 24.f) < 0.1f && pw <= 0.502f, "sample très faible (-50 dBFS) remonté de +24 dB (maximum, pour ne pas remonter le bruit) à "_u + db (pw) + " dBFS ; le gain automatique du preset complète"_u);
+        check (std::abs (sw.appliedGainDb - 30.f) < 0.1f && pw <= 0.5624f, "sample très faible (-50 dBFS) remonté de +30 dB (maximum, pour ne pas remonter le bruit) à "_u + db (pw) + " dBFS ; le gain automatique du preset complète"_u);
+        // ---- 0.6.0 : module de nettoyage (dé-clic, débruitage, lissage du spectre)
+        auto sine = [&] (double f, double a, int len) { juce::AudioBuffer<float> b (1, len); for (int i = 0; i < len; ++i) b.setSample (0, i, (float) (a * std::sin (juce::MathConstants<double>::twoPi * f * i / rate))); return b; };
+        {
+            auto c = sine (220, 0.4, (int) rate * 2);
+            for (int k = 1; k <= 6; ++k) c.setSample (0, k * 12000 + 37, c.getSample (0, k * 12000 + 37) + (k % 2 ? 0.5f : -0.5f));
+            kmh::SampleData sc; sc.build (c, rate, 220);
+            auto ref = sine (220, 0.4, (int) rate * 2); kmh::SampleData sref; sref.build (ref, rate, 220);
+            // écart au même sinus sans clics, nettoyé de la même façon, autour des clics
+            double worst = 0;
+            for (int k = 1; k <= 6; ++k) for (int i = k * 12000 + 20; i < k * 12000 + 60; ++i)
+                worst = juce::jmax (worst, (double) std::abs (sc.level[0][(size_t) i] - sref.level[0][(size_t) i]));
+            check (sc.cleanReport.clicksFixed >= 6 && worst < 0.03, "dé-clic : "_u + juce::String (sc.cleanReport.clicksFixed) + " clics sur 6 retirés (écart restant "_u + db ((float) worst) + " dB)"_u);
+        }
+        {
+            juce::AudioBuffer<float> saw (1, (int) rate * 2);
+            for (int i = 0; i < saw.getNumSamples(); ++i) saw.setSample (0, i, (float) (0.5 * (2.0 * std::fmod (110.0 * i / rate, 1.0) - 1.0)));
+            kmh::SampleData ss; ss.build (saw, rate, 110);
+            juce::AudioBuffer<float> hit (1, (int) rate);
+            juce::Random rr (7); for (int i = 0; i < hit.getNumSamples(); ++i) hit.setSample (0, i, i < 8000 ? 0.f : (float) ((rr.nextFloat() * 2 - 1) * std::exp (-(i - 8000) / 4000.0)));
+            kmh::SampleData sh2; sh2.build (hit, rate);
+            check (ss.cleanReport.clicksFixed == 0 && sh2.cleanReport.clicksFixed == 0, "dé-clic : les arêtes d'une scie et l'attaque d'une frappe ne sont pas touchées"_u);
+        }
+        {
+            auto nz = sine (330, 0.4, (int) rate * 3);
+            juce::Random rr (11);
+            for (int i = 0; i < nz.getNumSamples(); ++i) nz.setSample (0, i, nz.getSample (0, i) * (float) (i < rate ? 1.0 : 0.0) + 0.006f * (rr.nextFloat() * 2 - 1));
+            kmh::SampleData sn; sn.build (nz, rate, 330);
+            // fond mesuré dans la partie sans note (après 1,2 s), rapporté à la crête
+            auto floorDb = [&] (const std::vector<float>& v) { double e = 0; int c = 0; for (int i = (int) (1.3 * rate); i < (int) (2.7 * rate); ++i) { e += (double) v[(size_t) i] * v[(size_t) i]; ++c; }
+                                                               float p = 0; for (auto q : v) p = juce::jmax (p, std::abs (q)); return juce::Decibels::gainToDecibels ((float) std::sqrt (e / c) / p); };
+            const float before = juce::Decibels::gainToDecibels (0.006f / std::sqrt (3.f) / 0.406f), after = floorDb (sn.level[0]);
+            juce::AudioBuffer<float> rain (1, (int) rate * 2);
+            for (int i = 0; i < rain.getNumSamples(); ++i) rain.setSample (0, i, 0.3f * (rr.nextFloat() * 2 - 1));
+            kmh::SampleData sr2; sr2.build (rain, rate);
+            check (sn.cleanReport.denoised && after < before - 6.f && ! sr2.cleanReport.denoised,
+                   "débruitage : souffle de fond "_u + juce::String (before, 1) + " → "_u + juce::String (after, 1) + " dB sous la crête ; un son de pluie (le bruit est le son) n'est pas débruité"_u);
+        }
+        {
+            // son riche (scie filtrée) + résonance étroite à 3 kHz : la résonance est rabaissée, la fondamentale garde son niveau
+            const int len = (int) rate * 2; juce::AudioBuffer<float> rs (1, len);
+            for (int i = 0; i < len; ++i) { double v = 0; for (int h = 1; h <= 60; ++h) { const double f = 110.0 * h; if (f > 18000) break;
+                const double res = std::abs (f - 3080.0) < 120 ? 8.0 : 1.0; v += res * std::sin (juce::MathConstants<double>::twoPi * f * i / rate) / h; } rs.setSample (0, i, (float) (0.15 * v)); }
+            kmh::SampleData se; se.build (rs, rate, 110);
+            auto band = [&] (const std::vector<float>& v, double f) { double re = 0, im = 0; for (int i = 4410; i < len - 4410; ++i) { const double w = juce::MathConstants<double>::twoPi * f * i / rate; re += v[(size_t) i] * std::cos (w); im += v[(size_t) i] * std::sin (w); } return std::sqrt (re * re + im * im); };
+            std::vector<float> orig ((size_t) len); for (int i = 0; i < len; ++i) orig[(size_t) i] = rs.getSample (0, i);
+            const double fund = juce::Decibels::gainToDecibels (band (se.level[0], 110) / band (orig, 110)), resn = juce::Decibels::gainToDecibels (band (se.level[0], 3080) / band (orig, 3080));
+            check (resn - fund < -3.0 && se.cleanReport.eqBands > 0, "lissage du spectre : résonance à 3 kHz rabaissée de "_u + juce::String (fund - resn, 1) + " dB par rapport à la fondamentale (au plus 8 dB) ; "_u + juce::String (se.cleanReport.eqBands) + " zone(s) corrigée(s)"_u);
+        }
         // niveaux filtrés : un sinus à 15 kHz disparaît des niveaux prévus pour les transpositions ×2 et ×4
         juce::AudioBuffer<float> hf (1, (int) rate);
         for (int i = 0; i < hf.getNumSamples(); ++i) hf.setSample (0, i, 0.5f * (float) std::sin (juce::MathConstants<double>::twoPi * 15000 * i / rate));
