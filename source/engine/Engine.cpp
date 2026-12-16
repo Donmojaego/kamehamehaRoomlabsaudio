@@ -86,19 +86,17 @@ void Engine::noteOn (int note, float vel)
 // (calé sur sa grille quand il joue). Motifs : 0 montant, 1 descendant, 2 aller-retour, 3 aléatoire, 4 ordre joué.
 void Engine::arpNoteOn (int note, float vel)
 {
-    if (std::find (arpHeld.begin(), arpHeld.end(), note) == arpHeld.end()) arpHeld.push_back (note);
+    bool have = false; for (int i = 0; i < arpHeldN; ++i) have |= arpHeldBuf[(size_t) i] == note;
+    if (! have && arpHeldN < (int) arpHeldBuf.size()) arpHeldBuf[(size_t) arpHeldN++] = note;
     arpVel = vel;
-    if (arpHeld.size() == 1)
-    {
-        arpIndex = 0; arpDir = 1; arpCount = 0;
-        if (arpSinceStep > arpStepLen * 0.5) { arpToStep = 0; }   // premier pas tout de suite
-    }
+    if (arpHeldN == 1) { arpIndex = 0; arpDir = 1; arpCount = 0; arpToStep = 0; }   // premier pas tout de suite
 }
 
 void Engine::arpNoteOff (int note)
 {
-    arpHeld.erase (std::remove (arpHeld.begin(), arpHeld.end(), note), arpHeld.end());
-    if (arpHeld.empty() && arpNote >= 0)
+    int w = 0; for (int i = 0; i < arpHeldN; ++i) if (arpHeldBuf[(size_t) i] != note) arpHeldBuf[(size_t) w++] = arpHeldBuf[(size_t) i];
+    arpHeldN = w;
+    if (arpHeldN == 0 && arpNote >= 0)
     {
         for (auto& v : voices) if (v.isActive() && ! v.isReleased() && ! v.preview && v.getNote() == arpNote) v.release (false);
         arpNote = -1; arpToGate = -1;
@@ -107,13 +105,13 @@ void Engine::arpNoteOff (int note)
 
 void Engine::arpStep()
 {
-    if (playing == nullptr || arpHeld.empty()) return;
+    if (playing == nullptr || arpHeldN == 0) return;
     const auto& A = playing->params.arp;
-    std::vector<int> base (arpHeld);
-    if (A.pattern != 4) std::sort (base.begin(), base.end());
-    std::vector<int> seq;
-    for (int o = 0; o < A.octaves; ++o) for (int n : base) if (n + 12 * o <= 127) seq.push_back (n + 12 * o);
-    const int N = (int) seq.size();
+    std::array<int, 128> base; const int nb = arpHeldN;
+    std::copy (arpHeldBuf.begin(), arpHeldBuf.begin() + nb, base.begin());
+    if (A.pattern != 4) std::sort (base.begin(), base.begin() + nb);
+    int N = 0;
+    for (int o = 0; o < A.octaves; ++o) for (int i = 0; i < nb; ++i) if (base[(size_t) i] + 12 * o <= 127) arpSeq[(size_t) N++] = base[(size_t) i] + 12 * o;
     if (N == 0) return;
     int idx = 0;
     switch (A.pattern)
@@ -125,7 +123,7 @@ void Engine::arpStep()
     }
     ++arpCount;
     if (arpNote >= 0) for (auto& v : voices) if (v.isActive() && ! v.isReleased() && ! v.preview && v.getNote() == arpNote) v.release (false);
-    arpNote = seq[(size_t) idx];
+    arpNote = arpSeq[(size_t) idx];
     // accent léger sur le premier pas du temps : l'arpège respire
     const float accent = (arpCount % (unsigned) A.div) == 1 ? 1.f : 0.86f;
     startVoice (arpNote, juce::jlimit (0.05f, 1.f, arpVel * accent), false);
@@ -140,7 +138,7 @@ void Engine::renderSpan (float* mid, float* sd, int n)
     while (done < n && ++guard < 4096)
     {
         double next = n - done;
-        if (! arpHeld.empty()) next = juce::jmin (next, juce::jmax (0.0, arpToStep));
+        if (! (arpHeldN == 0)) next = juce::jmin (next, juce::jmax (0.0, arpToStep));
         if (arpToGate >= 0) next = juce::jmin (next, juce::jmax (0.0, arpToGate));
         const int c = juce::jmin (n - done, (int) std::ceil (next));
         if (c > 0)
@@ -153,14 +151,14 @@ void Engine::renderSpan (float* mid, float* sd, int n)
             if (arpNote >= 0) for (auto& v : voices) if (v.isActive() && ! v.isReleased() && ! v.preview && v.getNote() == arpNote) v.release (false);
             arpToGate = -1;
         }
-        if (! arpHeld.empty() && arpToStep <= 0)
+        if (! (arpHeldN == 0) && arpToStep <= 0)
         {
             arpStep();
             // swing : un pas sur deux arrive un peu plus tard
             const float sw = playing != nullptr ? playing->params.arp.swing : 0.f;
             arpToStep += arpStepLen * ((arpCount % 2) == 1 ? (1.0 + sw) : (1.0 - sw));
         }
-        if (arpHeld.empty()) arpToStep = 0;
+        if ((arpHeldN == 0)) arpToStep = 0;
     }
     if (done < n) renderVoices (mid + done, sd + done, n - done);
 }
@@ -224,17 +222,17 @@ void Engine::render (juce::AudioBuffer<float>& out, const juce::MidiBuffer& midi
             playing = program;
         }
     }
-    if (panic.exchange (false)) { for (auto& v : voices) v.release (true); arpHeld.clear(); arpNote = -1; arpToGate = -1; }
+    if (panic.exchange (false)) { for (auto& v : voices) v.release (true); arpHeldN = 0; arpNote = -1; arpToGate = -1; }
     // arpégiateur : actif selon le preset ; pas calé sur le tempo (et la grille) de l'hôte
     {
         const bool want = playing != nullptr && playing->params.arp.on;
-        if (want != arpActive) { arpHeld.clear(); if (arpNote >= 0) for (auto& v : voices) if (v.getNote() == arpNote) v.release (false); arpNote = -1; arpToGate = -1; arpActive = want; }
+        if (want != arpActive) { arpHeldN = 0; if (arpNote >= 0) for (auto& v : voices) if (v.getNote() == arpNote) v.release (false); arpNote = -1; arpToGate = -1; arpActive = want; }
         curBpm = juce::jlimit (40.0, 300.0, bpm > 0 ? bpm : 120.0);
         if (arpActive)
         {
             const int div = playing->params.arp.div;
             arpStepLen = sr * 60.0 / curBpm / div;
-            if (isPlaying && ! arpHeld.empty())
+            if (isPlaying && ! (arpHeldN == 0))
             {
                 // recalage sur la grille de l'hôte (sans double déclenchement au bord d'un bloc)
                 const double stepPos = ppq * div, fr = stepPos - std::floor (stepPos);

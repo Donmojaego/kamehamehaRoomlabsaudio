@@ -1,4 +1,5 @@
 #pragma once
+#include <array>
 #include "Voice.h"
 #include "FxChain.h"
 #include <juce_audio_basics/juce_audio_basics.h>
@@ -77,7 +78,8 @@ private:
     void arpNoteOff (int note);
     void arpStep();
     void renderSpan (float* mid, float* side, int n);
-    std::vector<int> arpHeld; float arpVel = 0.8f; int arpIndex = 0, arpDir = 1, arpNote = -1;
+    std::array<int, 128> arpHeldBuf {}; int arpHeldN = 0;   // touches tenues (tableau fixe : aucune allocation dans le fil audio)
+    std::array<int, 3 * 128> arpSeq {}; float arpVel = 0.8f; int arpIndex = 0, arpDir = 1, arpNote = -1;
     double arpToStep = 0, arpToGate = -1, arpStepLen = 0, arpSinceStep = 1e9, curBpm = 120; bool arpActive = false, hostPlaying = false; long long arpCount = 0;
     bool sustainPedal = false; std::array<bool, 128> heldBySustain {};
 };

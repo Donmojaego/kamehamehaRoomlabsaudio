@@ -26,6 +26,13 @@ Le bouton rond en bas à droite change l'apparence : Bleu, Rouge, Manga.
 Paramètres : fenêtre d'analyse, module (M1 granulaire + additif, M2 FM / modal),
 répartition du tirage aléatoire, variation des régénérations, nettoyage de la bibliothèque.
 
+NOUVEAU DANS LA 0.6.1 (optimisation)
+- Moins de charge avec plusieurs instances : l'animation de l'orbe tourne à 30 images/s (au lieu
+  de 60 à 144) et s'arrête quand la fenêtre du plugin est cachée ou réduite.
+- Fil audio : plus aucune allocation mémoire au déclenchement d'une note ni dans l'arpégiateur,
+  tampon mono préparé à l'avance.
+- Fenêtre : ouverture 900 × 600, taille maximale 1920 × 1280.
+
 NOUVEAU DANS LA 0.6.0
 - Nettoyage automatique et invisible de chaque son déposé, avant la création du preset :
   dé-écrêtage (les crêtes écrêtées sont redessinées), dé-clic (craquements et clics isolés

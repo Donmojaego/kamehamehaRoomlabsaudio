@@ -40,6 +40,7 @@ bool KamehamehaProcessor::isBusesLayoutSupported (const BusesLayout& layouts) co
 void KamehamehaProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
     engine.prepare (sampleRate, samplesPerBlock);
+    monoTmp.setSize (2, juce::jmax (16, samplesPerBlock));
     setLatencySamples (engine.getLatencySamples());          // suréchantillonnage + anticipation du limiteur (≈ 1,6 ms)
     keyboard.reset();
 }
@@ -64,7 +65,8 @@ void KamehamehaProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::
         engine.render (buffer, midi, n, pReverb->load(), pDelay->load(), pDist->load(), pStutter->load(), pMaster->load(), bpm, ppq, playing);
     else
     {
-        juce::AudioBuffer<float> tmp (2, n);
+        if (monoTmp.getNumSamples() < n) monoTmp.setSize (2, n, false, false, true);   // seulement si l'hôte dépasse la taille annoncée
+        juce::AudioBuffer<float> tmp (monoTmp.getArrayOfWritePointers(), 2, n);
         engine.render (tmp, midi, n, pReverb->load(), pDelay->load(), pDist->load(), pStutter->load(), pMaster->load(), bpm, ppq, playing);
         buffer.copyFrom (0, 0, tmp, 0, 0, n); buffer.addFrom (0, 0, tmp, 1, 0, n); buffer.applyGain (0.5f);
     }

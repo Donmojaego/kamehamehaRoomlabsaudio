@@ -26,5 +26,6 @@ private:
     std::array<float, 128> lastLevels {};
     int usageTicks = 0, quietTicks = 0;
     static constexpr int baseW = 1200, baseH = 800;
+    bool wasShowing = true;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (KamehamehaEditor)
 };

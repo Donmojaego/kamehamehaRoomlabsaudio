@@ -54,6 +54,7 @@ public:
 private:
     juce::var currentPreset;
     bool wasLicensed = true;
+    juce::AudioBuffer<float> monoTmp;          // sortie mono : tampon stéréo préparé d'avance (aucune allocation dans le fil audio)
     std::deque<std::shared_ptr<const kmh::Program>> graveyard;
     std::atomic<float>* pReverb = nullptr; std::atomic<float>* pDelay = nullptr; std::atomic<float>* pDist = nullptr;
     std::atomic<float>* pStutter = nullptr; std::atomic<float>* pMaster = nullptr;

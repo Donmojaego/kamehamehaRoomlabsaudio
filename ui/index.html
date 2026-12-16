@@ -271,7 +271,7 @@ img{-webkit-user-drag:none;user-select:none}
     <button class="ic" id="lockCur" aria-label="Verrouiller le preset"><img data-ic="cadenas_ouvert" alt=""></button>
     <button class="arr" id="next" aria-label="Preset suivant">›</button>
   </div>
-  <div id="ver">v0.6.0<br>Modules 1 + 2 + 3</div>
+  <div id="ver">v0.6.1<br>Modules 1 + 2 + 3</div>
   <div id="drawer" role="dialog" aria-label="Éditer le son">
     <div class="hd">
       <div class="tabs" role="tablist">
@@ -1411,6 +1411,13 @@ function idleRing(tm){const x=SK.cx,y=SK.cy,k=SK.r/240,r=190*k,o=SK.orb;g2.save(
 function noteEnergy(now){let e=0;if(NATIVE){for(const l of hostNotes.values())e+=l;for(const[m,v]of voices)if(!hostNotes.has(m))e+=v.vel;return Math.min(1.6,e)}
   for(const v of voices.values())e+=v.vel*Math.min(1,(now-v.t0)/60);
   for(let i=tails.length-1;i>=0;i--){const T=tails[i],k=1-(now-T.t)/(T.rel*1000);if(k<=0)tails.splice(i,1);else e+=T.vel*k}return Math.min(1.6,e)}
+// 0.6.1 : animation de l'orbe limitée à 30 images/s (au lieu de 60–144) et arrêtée quand la fenêtre est cachée
+let lastFrame=0,animOn=true,rafId=0;const FRAME_MS=1000/30;
+function loop(tm){rafId=0;if(!animOn)return;rafId=requestAnimationFrame(loop);
+  if(tm-lastFrame<FRAME_MS-2&&phase!=="charge"&&phase!=="fire")return;   // la charge et le tir restent fluides (moins de 3 s)
+  lastFrame=tm;frame(tm)}
+function setAnim(on){animOn=on&&!document.hidden;if(animOn&&!rafId)rafId=requestAnimationFrame(loop)}
+window.kmhVisible=v=>setAnim(v);document.addEventListener("visibilitychange",()=>setAnim(!document.hidden));
 function frame(tm){g2.clearRect(0,0,cv.width,cv.height);const now=performance.now(),k=SK.r/240;
   if(phase==="charge"){prog=Math.min(1,(tm-t0)/chargeDur);const e=prog;setPose(e<0.3?"ouverte":"coupe");
     const r=(8+e*140)*k;placeHands((8+e*140)-30+60*(1-e),60-60*e,8+10*e);drawOrb(r*(1+0.05*Math.sin(tm/50)),0.6+0.4*e,tm);
@@ -1421,8 +1428,7 @@ function frame(tm){g2.clearRect(0,0,cv.width,cv.height);const now=performance.no
     placeHands(150+120*ease,10+60*ease,-6*ease,1.05);drawOrb((148-58*ease)*k,1,tm);if(q>=1)phase="landed"}
   else if(phase==="landed"){setPose("ouverte");const en=noteEnergy(now);kick*=0.9;glow+=(en-glow)*0.15;
     const r=90*(1+0.22*glow+0.08*kick)+3*Math.sin(tm/700);placeHands(r+60,90-20*glow,4);drawOrb(r*k,Math.min(1,0.55+0.45*glow),tm)}
-  else{setPose("ouverte");idleRing(tm);placeHands(232,80+Math.sin(tm/700)*4,0)}
-  requestAnimationFrame(frame)}
+  else{setPose("ouverte");idleRing(tm);placeHands(232,80+Math.sin(tm/700)*4,0)}}
 
 // ---------- Dépôt d'un son ----------
 let lastSource=null;
@@ -1486,9 +1492,9 @@ if(NATIVE){lib=[];
     const c=d.current&&d.current.id?(lib.find(q=>q.id===d.current.id)||d.current):null;
     if(c&&c.params){current=c;showAnalysis(c.source_features||{},c.params);$("#lName").textContent=c.name;$("#lSub").textContent=`${c.id} · ${c.mode==="synth"?"Synthèse pure":"Sample-based"} · ${c.params.timbre} · ${modLabel(c)}`;
       $("#hint").style.opacity=0;$("#hint").style.pointerEvents="none";$("#landed").style.opacity=1;$("#landed").style.pointerEvents="auto";phase="landed"}
-    renderKnobs();renderLib();$("#ver").innerHTML=`v${d.version||""}<br>Modules 1 + 2`})}
+    renderKnobs();renderLib();$("#ver").innerHTML=`v${d.version||""}<br>Modules 1 + 2 + 3`})}
 else{mountLicense("0.3.0");const p=lib.find(q=>!q.archived&&!q.orphan);if(p){current=p;Object.assign(FX,fxOf(p.params));renderKnobs();showAnalysis(p.source_features,p.params);renderLib()}}
-requestAnimationFrame(frame);
+setAnim(true);
 </script>
 </body>
 </html>

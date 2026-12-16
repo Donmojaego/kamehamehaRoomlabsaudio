@@ -191,7 +191,7 @@ KamehamehaEditor::KamehamehaEditor (KamehamehaProcessor& p) : AudioProcessorEdit
     proc.license.onChanged = [this] { if (web) web->emitEventIfBrowserIsVisible ("license", proc.license.status()); };
     setResizable (true, true);
     if (auto* c = getConstrainer()) c->setFixedAspectRatio ((double) baseW / baseH);
-    setResizeLimits (baseW / 2, baseH / 2, baseW * 2, baseH * 2);
+    setResizeLimits (baseW / 2, baseH / 2, 1920, 1280);   // max 1920 × 1280 (instrument grand format, ratio 3:2) ; ouverture 900 × 600
     setSize (baseW * 3 / 4, baseH * 3 / 4);
     web->goToURL (WBC::getResourceProviderRoot());
     startTimerHz (30);
@@ -210,6 +210,12 @@ void KamehamehaEditor::resized() { if (web) web->setBounds (getLocalBounds()); }
 
 void KamehamehaEditor::timerCallback()
 {
+    // fenêtre cachée / réduite : l'animation de l'interface s'arrête et rien n'est envoyé
+    const bool showing = isShowing();
+    if (showing != wasShowing) { wasShowing = showing; web->evaluateJavascript (showing ? "window.kmhVisible&&kmhVisible(true)" : "window.kmhVisible&&kmhVisible(false)"); }
+    if (++usageTicks >= 150) { usageTicks = 0; proc.flushUsage(); }
+    if (! showing) return;
+
     // 1) effets changés par l'hôte (automation) → interface
     auto* changed = new juce::DynamicObject();
     for (auto* p : proc.getParameters())
@@ -233,6 +239,4 @@ void KamehamehaEditor::timerCallback()
     }
     if (diff || (! notes.isEmpty() && ++quietTicks % 10 == 0)) web->emitEventIfBrowserIsVisible ("notes", notes);
 
-    // 3) compteur d'utilisation enregistré toutes les 5 s
-    if (++usageTicks >= 150) { usageTicks = 0; proc.flushUsage(); }
 }

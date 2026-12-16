@@ -67,16 +67,16 @@ Voice::Biquad Voice::makePeak (double f, double q, double gainDb, double sr)
     return b;
 }
 
-void Voice::setupAdditive (const std::vector<Partial>& parts, float scale)
+void Voice::setupAdditive (const Partial* parts, size_t count, float scale)
 {
-    float sum = 0; for (auto& q : parts) sum += q.a;
+    float sum = 0; for (size_t q = 0; q < count; ++q) sum += parts[q].a;
     const float norm = scale * velocity / std::pow (sum + 1e-6f, 0.75f);
     const double ny = sr * 0.45;
     percussivePartials = p.isPercussive();
     for (int layer = 0; layer < 2; ++layer)
     {
         const float mix = layer == 0 ? 1.f : p.layerMix;
-        for (size_t i = 0; i < parts.size() && numOsc < (int) osc.size(); ++i)
+        for (size_t i = 0; i < count && numOsc < (int) osc.size(); ++i)
         {
             const auto& q = parts[i];
             const double f = freq * q.r;
@@ -192,11 +192,11 @@ void Voice::start (int n, float vel, const SoundParams& params, const SampleData
     else
     {
         const bool useSample = p.sampleMode && sample != nullptr;
-        if (! useSample) setupAdditive (p.partials, p.sampleMode ? 0.3f : 0.32f);
+        if (! useSample) setupAdditive (p.partials.data(), p.partials.size(), p.sampleMode ? 0.3f : 0.32f);
         else
         {
-            std::vector<Partial> body (p.partials.begin(), p.partials.begin() + (std::ptrdiff_t) juce::jmin<size_t> (3, p.partials.size()));
-            setupAdditive (body, 0.3f * p.body);
+            // corps : les 3 premiers partiels, lus sur place (aucune allocation dans le fil audio)
+            setupAdditive (p.partials.data(), juce::jmin<size_t> (3, p.partials.size()), 0.3f * p.body);
             granular = true;
             grainRateBase = freq / p.root * sample->rate / sr;
             // somme des grains plafonnée : gain en 1/√(grains superposés)

@@ -32,7 +32,7 @@ private:
                     const double v3 = x - ic2, v1 = (ic1 + g * v3) / (1.0 + g * (g + k)), v2 = ic2 + g * v1;
                     ic1 = 2 * v1 - ic1; ic2 = 2 * v2 - ic2; return v2; } };
 
-    void setupAdditive (const std::vector<Partial>& parts, float scale);
+    void setupAdditive (const Partial* parts, size_t count, float scale);
     void setupHidden();
     float nextNoise() noexcept { rng ^= rng << 13; rng ^= rng >> 17; rng ^= rng << 5; return (float) ((double) rng / 4294967295.0 * 2.0 - 1.0); }
     float rand01() noexcept { return (nextNoise() + 1.f) * 0.5f; }
